@@ -14,6 +14,8 @@ for (const file of [
   'cabinet',
   'telegram-growth',
   'telegram-growth',
+  'business',
+  'business',
 ])
   await db.exec(fs.readFileSync('db/' + file + '.sql', 'utf8'))
 const server = new PGLiteSocketServer({ db, port: 55436, host: '127.0.0.1', maxConnections: 6 })
@@ -35,7 +37,7 @@ globalThis.jar = new Map([['smm-owner', { value: user }]])
 await build({
   stdin: {
     contents:
-      "export * from './app/growth-actions';export {GET as cron} from './app/api/cron/telegram/route';export {seal} from './lib/telegram';export * from './app/cabinet-actions';export * from './app/seller-actions';export {POST as tg} from './app/api/telegram/webhook/route';export {POST as ig} from './app/api/instagram/webhook/route';export {defaults} from './lib/seller';export {db} from './lib/database'",
+      "export * from './app/business-actions';export {runDispatch} from './lib/business';export * from './app/growth-actions';export {GET as cron} from './app/api/cron/telegram/route';export {seal} from './lib/telegram';export * from './app/cabinet-actions';export * from './app/seller-actions';export {POST as tg} from './app/api/telegram/webhook/route';export {POST as ig} from './app/api/instagram/webhook/route';export {defaults} from './lib/seller';export {db} from './lib/database'",
     resolveDir: process.cwd(),
   },
   platform: 'node',
@@ -46,6 +48,10 @@ await build({
     {
       name: 'stub',
       setup(b) {
+        b.onLoad({ filter: /database\.ts$/ }, ({ path }) => ({
+          contents: fs.readFileSync(path, 'utf8').replace('max: 4,', 'max: 1,'),
+          loader: 'ts',
+        }))
         b.onResolve({ filter: /^next\/(headers|server)$/ }, () => ({ path: 'next', namespace: 'mock' }))
         b.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
           contents:
@@ -56,6 +62,12 @@ await build({
   ],
 })
 const {
+  pauseCampaign,
+  createCampaign,
+  runDispatch,
+  businessList,
+  reviewVip,
+  redeemBonus,
   growthAction,
   growthStatus,
   alertLink,
@@ -187,7 +199,13 @@ try {
   assert.match(
     await run({
       type: 'facts',
-      facts: { product: 'Demo mahsulot', prices: 'Narx 23', faq: '', benefits: '', payment: 'Operatorga yozing' },
+      facts: {
+        product: 'Demo mahsulot',
+        prices: 'Narx 23',
+        faq: '',
+        benefits: '',
+        payment: 'Operatorga yozing',
+      },
       ai: false,
       comments: true,
     }),
@@ -216,7 +234,9 @@ try {
   assert.equal(sent.at(-1).text, 'Operatorga yozing')
   const [lead] = (await growthStatus(channel)).leads
   assert.ok(lead.ready && lead.notified)
-  console.log('PASS PDF request, 30 quizzes, pause/resume, wallet, snapshots, timed ad and CRM owner notification')
+  console.log(
+    'PASS PDF request, 30 quizzes, pause/resume, wallet, snapshots, timed ad and CRM owner notification',
+  )
 
   const comment = {
     update_id: 995,
@@ -245,7 +265,8 @@ try {
   process.env.TG_STATS_KEY = 'test'
   const prev = global.fetch
   global.fetch = async (url, init) => {
-    if (url === process.env.TG_STATS_URL) return Response.json([{ id: job, views: 350, forwards: 12, joined: 4 }])
+    if (url === process.env.TG_STATS_URL)
+      return Response.json([{ id: job, views: 350, forwards: 12, joined: 4 }])
     if (url.includes(':generateContent'))
       return Response.json({
         candidates: [{ content: { parts: [{ text: JSON.stringify({ text: 'Sinov tavsiyasi' }) }] } }],
@@ -268,6 +289,136 @@ try {
   await tick()
   assert.equal((await growthStatus(channel)).series.sent, 1)
   console.log('PASS consent-aware discussion, reach import, analysis and empty wallet recovery')
+  const calls = []
+  let joined = false
+  const previous = global.fetch
+  global.fetch = async (url, init) => {
+    const method = url.split('/').pop(),
+      body = init.body instanceof FormData ? init.body : JSON.parse(init.body)
+    calls.push({ method, body })
+    const result =
+      method === 'getChat'
+        ? { id: -100777, type: 'channel' }
+        : method === 'getChatMember'
+          ? body.user_id === 12345
+            ? { status: 'administrator', can_invite_users: true, can_restrict_members: true }
+            : { status: joined ? 'member' : 'left' }
+          : method === 'createChatInviteLink'
+            ? { invite_link: 'https://t.me/+demo' }
+            : { message_id: calls.length + 500 }
+    return Response.json({ ok: true, result })
+  }
+  const campaign = async (kind, fields) => {
+    const form = new FormData()
+    for (const [key, value] of Object.entries({ title: 'Test', kind, ...fields })) form.set(key, value)
+    const result = await createCampaign(channel, form)
+    assert.ok(result.link, result.error)
+    return result.link.split('start=')[1]
+  }
+  const event = async (id, text, extra = {}) => {
+    const message = {
+      chat: { type: 'private', id },
+      from: { id, is_bot: false },
+      text,
+      message_id: 22,
+      ...extra,
+    }
+    const payload = text.startsWith('check:')
+      ? { callback_query: { id: '1', from: message.from, message, data: text } }
+      : { message }
+    await tg(post(payload, { 'x-telegram-bot-api-secret-token': secret }))
+  }
+  const gift = await campaign('gift', { channels: '@demo', pdf: new File(['%PDF-1.4'], 'demo.pdf') })
+  await pauseCampaign(channel, gift.slice(5), true)
+  await event(401, '/start ' + gift)
+  assert.match(calls.at(-1).body.text, /yopilgan/)
+  await pauseCampaign(channel, gift.slice(5), false)
+  await event(401, '/start ' + gift)
+  assert.equal(calls.at(-1).body.reply_markup.inline_keyboard.at(-1)[0].callback_data, 'check:' + gift)
+  joined = true
+  await event(401, 'check:' + gift)
+  assert.equal(calls.at(-1).method, 'sendDocument')
+  joined = false
+  await event(407, '/start ' + gift)
+  joined = true
+  const change = {
+    chat_member: {
+      chat: { id: -100777 },
+      old_chat_member: { status: 'left' },
+      new_chat_member: { status: 'member', user: { id: 407, is_bot: false } },
+    },
+  }
+  await tg(post(change, { 'x-telegram-bot-api-secret-token': secret }))
+  assert.equal(calls.at(-1).method, 'sendDocument')
+  assert.equal(calls.at(-1).body.get('chat_id'), '407')
+  const ref = await campaign('ref', { channels: '@demo', goal: 1, bonus: 2, link: 'https://example.org/pdf' })
+  await event(401, '/start ' + ref)
+  const invite = calls.at(-1).body.text.split('start=')[1]
+  await event(401, '/start ' + invite)
+  for (let i = 0; i < 2; i++) await event(402, '/start ' + invite)
+  const [winner] =
+    await dbSql`select points,coupon from smm_participant where person='401' and campaign=${ref.slice(4)}`
+  assert.equal(winner.points, 1)
+  assert.ok(winner.coupon)
+  assert.equal(calls.filter((c) => c.body.text?.includes('yutdingiz')).length, 1)
+  const oldJar = globalThis.jar
+  globalThis.jar = new Map([['smm-owner', { value: 'a'.repeat(64) }]])
+  await dbSql`update smm_wallet set balance=10 where owner=${owner}`
+  assert.match(await redeemBonus(winner.coupon), /qo‘shildi/)
+  assert.match(await redeemBonus(winner.coupon), /ishlatilgan/)
+  globalThis.jar = oldJar
+  assert.equal((await dbSql`select balance from smm_wallet where owner=${owner}`)[0].balance, 8)
+  await event(408, '/start ' + ref)
+  const personal = calls.at(-1).body.text.split('start=')[1]
+  const binding = calls.at(-2).body.text.split('\n').at(-1)
+  globalThis.jar = new Map([['smm-owner', { value: 'c'.repeat(64) }]])
+  assert.match(await redeemBonus(binding), /ulandi/)
+  globalThis.jar = oldJar
+  await event(409, '/start ' + personal)
+  assert.equal((await dbSql`select balance from smm_wallet where owner=${owner}`)[0].balance, 6)
+  assert.equal((await dbSql`select redeemed from smm_participant where person='408'`)[0].redeemed, true)
+  const web = await campaign('web', {
+    link: 'https://example.org',
+    pay: 'https://example.org/pay',
+    offer: 'Taklif',
+    start: '2035-10-20T20:00',
+    end: '2035-10-20T21:00',
+  })
+  for (let i = 0; i < 2; i++) await event(403, '/start ' + web)
+  const tasks = await dbSql`select id from smm_dispatch where person='403' order by due`
+  assert.equal(tasks.length, 5)
+  for (const t of tasks) {
+    await dbSql`update smm_dispatch set due=now() where id=${t.id}`
+    await runDispatch()
+  }
+  assert.equal(calls.at(-1).body.text, 'Taklif')
+  await event(404, '/start ' + web)
+  await event(404, '/stop_' + web.slice(4))
+  assert.equal((await dbSql`select id from smm_dispatch where person='404' and not done`).length, 0)
+  const vip = await campaign('vip', { chat: '-100777', days: 30, tariff: 'VIP 30' })
+  joined = false
+  await event(405, '/start ' + vip)
+  await event(405, '', { reply_to_message: { message_id: calls.length + 500 }, photo: [{ file_id: 'demo' }] })
+  const order = (await businessList(channel)).orders[0]
+  assert.ok(order)
+  assert.match(await reviewVip(channel, order.id, 'show'), /yuborildi/)
+  assert.match(await reviewVip(channel, order.id, 'approve'), /saqlandi/)
+  assert.match(await reviewVip(channel, order.id, 'approve'), /allaqachon/)
+  assert.equal(calls.find((c) => c.method === 'createChatInviteLink').body.member_limit, 1)
+  await dbSql`update smm_dispatch set due=now() where task='warn'`
+  await runDispatch()
+  assert.equal(calls.at(-1).body.reply_markup.inline_keyboard[0][0].text, 'Uzaytirish')
+  await dbSql`update smm_vip_access set expires=now()-interval '1 second'`
+  await dbSql`update smm_dispatch set due=now() where task='expire'`
+  await runDispatch()
+  assert.deepEqual(
+    calls.slice(-2).map((c) => c.method),
+    ['banChatMember', 'unbanChatMember'],
+  )
+  global.fetch = previous
+  console.log(
+    'PASS gift PDF, callback, referral, coupon, webinar chain, opt-out, VIP approval, warning and expiry',
+  )
   const brand = {
     name: 'Demo',
     phone: '',

@@ -1,4 +1,6 @@
 'use client'
+import {BusinessPanel} from './business-panel'
+import {BriefcaseBusiness} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
@@ -24,6 +26,7 @@ const tabs = [
   ['Kontent reja', CalendarDays],
   ['O‘sish tahlili', ChartNoAxesCombined],
   ['Reklama CRM', Users],
+  ['Biznes vositalari', BriefcaseBusiness],
 ] as const
 const main = 'cab-btn cab-main w-full'
 const blank = (): Quiz => ({ text: '', options: ['', '', '', ''], correct: 0, explanation: '' })
@@ -243,6 +246,7 @@ export function GrowthPanel({ channel, refresh }: { channel: string; refresh: ()
         </p>
       )}
       <fieldset disabled={busy} className="min-w-0 space-y-4">
+        {tab===5&&<BusinessPanel key={channel} channel={channel}/>}
         <div hidden={tab !== 0}>
           <form
             className="cab-card space-y-4"

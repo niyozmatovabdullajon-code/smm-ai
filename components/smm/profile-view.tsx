@@ -1,4 +1,6 @@
 'use client'
+import {Lesson,Bonus} from './studio/lesson'
+import {Clapperboard} from 'lucide-react'
 import { useState } from 'react'
 import { Gift, Moon, Send, Palette, ShieldCheck, Wallet, ArrowUpRight, Zap, Layers } from 'lucide-react'
 import { statusLabel } from '@/lib/service-status'
@@ -12,6 +14,7 @@ const tabs = [
   { label: 'Brend va video', icon: Palette, color: 'bg-violet-600' },
   { label: 'Hisobni saqlash / Tiklash', icon: ShieldCheck, color: 'bg-teal-700' },
   { label: 'Obuna va cheklar', icon: Wallet, color: 'bg-blue-600' },
+  { label:'Tezkor video dars', icon:Clapperboard,color:'bg-rose-600' },
 ]
 export function ProfileView() {
   const { planId, limits, dark, toggleDark, brand, setView } = useSmm()
@@ -82,7 +85,7 @@ export function ProfileView() {
           </button>
         </div>
       </div>
-      <div className="grid gap-3 xl:grid-cols-[1fr_1.35fr_1.1fr]">
+      <div className="grid gap-3 md:grid-cols-2">
         {tabs.map(({ label, icon: Icon, color }, i) => (
           <button
             key={label}
@@ -98,6 +101,8 @@ export function ProfileView() {
         ))}
       </div>
       <button className="cab-btn w-full" onClick={()=>setView('tg')}><Send className="text-primary"/>Telegram kanalini ulash va boshqarish<ArrowUpRight/></button>
+      <Bonus/>
+      {tab===3&&<Lesson/>}
       <div hidden={tab !== 0}>
         <BrandProfile />
       </div>

@@ -1,3 +1,4 @@
+import { businessUpdate } from '@/lib/business'
 import { createHash } from 'node:crypto'
 import { db } from '@/lib/database'
 import { telegramMessage } from '@/lib/seller'
@@ -10,10 +11,11 @@ export async function POST(req: Request) {
   if (!/^[a-f0-9]{64}$/.test(secret)) return new Response(null, { status: 403 })
   const sql = db()
   const [bot] =
-    await sql`select account,owner,brand,enabled,bot_secret from smm_seller where hook_hash=${createHash('sha256').update(secret).digest('hex')} and account like 'tg:%'`
+    await sql`select account,owner,brand,enabled,bot_secret,alert_chat,bot_name from smm_seller where hook_hash=${createHash('sha256').update(secret).digest('hex')} and account like 'tg:%'`
   if (!bot) return new Response(null, { status: 403 })
   if (!bot.enabled) return new Response('OK')
   const data = await req.json()
+  if (await businessUpdate(bot, data)) return new Response('OK')
   const message = telegramMessage(data)
   if (!message) await adComment(bot.account, data)
   if (message) {
