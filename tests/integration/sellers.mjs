@@ -5,13 +5,14 @@ import fs from 'node:fs'
 import { createHash, createHmac } from 'node:crypto'
 import assert from 'node:assert/strict'
 const db = await PGlite.create()
-for (const file of ['telegram', 'studio', 'sellers', 'sellers'])
+for (const file of ['telegram', 'studio', 'sellers', 'sellers', 'cabinet', 'cabinet'])
   await db.exec(fs.readFileSync('db/' + file + '.sql', 'utf8'))
 const server = new PGLiteSocketServer({ db, port: 55436, host: '127.0.0.1', maxConnections: 6 })
 await server.start()
 const user = 'f'.repeat(64),
   owner = createHash('sha256').update(user).digest('hex')
 Object.assign(process.env, {
+  RECOVERY_SECRET: 'test-only-'.repeat(4),
   APP_URL: 'https://example.org',
   BOT_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64'),
   DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:55436/postgres',
@@ -21,10 +22,11 @@ Object.assign(process.env, {
   IG_ACCOUNTS: JSON.stringify([{ id: '213', owner, brand: 0, token: 'demo' }]),
 })
 globalThis.queue = []
+globalThis.jar = new Map([['smm-owner', { value: user }]])
 await build({
   stdin: {
     contents:
-      "export * from './app/seller-actions';export {POST as tg} from './app/api/telegram/webhook/route';export {POST as ig} from './app/api/instagram/webhook/route';export {defaults} from './lib/seller';export {db} from './lib/database'",
+      "export * from './app/cabinet-actions';export * from './app/seller-actions';export {POST as tg} from './app/api/telegram/webhook/route';export {POST as ig} from './app/api/instagram/webhook/route';export {defaults} from './lib/seller';export {db} from './lib/database'",
     resolveDir: process.cwd(),
   },
   platform: 'node',
@@ -38,15 +40,17 @@ await build({
         b.onResolve({ filter: /^next\/(headers|server)$/ }, () => ({ path: 'next', namespace: 'mock' }))
         b.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
           contents:
-            "export const cookies=async()=>({get:()=>({value:'" +
-            user +
-            "'})});export const after=f=>globalThis.queue.push(f)",
+            'export const cookies=async()=>({get:k=>jar.get(k),set:(k,v)=>jar.set(k,{value:v}),delete:k=>jar.delete(k),has:k=>jar.has(k)});export const after=f=>globalThis.queue.push(f)',
         }))
       },
     },
   ],
 })
 const {
+  accountAction,
+  cabinet,
+  saveBrand,
+  leaveDevice,
   configureSeller,
   sellerStatus,
   tg,
@@ -114,6 +118,34 @@ try {
   insta.entry[0].messaging[0].message.mid = 'b'
   await deliver()
   assert.equal(sent.length, 2)
+  const brand = {
+    name: 'Demo',
+    phone: '',
+    audience: '',
+    watermark: '@demo',
+    priceList: '',
+    mark: { size: 'medium', opacity: 75, position: 4, text: true, logo: false },
+  }
+  await saveBrand(0, brand)
+  await saveBrand(1, { ...brand, name: 'Second' })
+  const original = await cabinet()
+  assert.equal(original.brands.length, 2)
+  const phone = '+998 90 000 00 00'
+  assert.equal(await accountAction('save', phone, '0421'), '')
+  globalThis.jar = new Map([['smm-owner', { value: 'd'.repeat(64) }]])
+  assert.equal((await cabinet()).brands.length, 0)
+  assert.ok(await accountAction('save', phone, '0123'))
+  assert.ok(await accountAction('restore', phone, '7550'))
+  assert.equal((await cabinet()).restored, false)
+  assert.equal(await accountAction('restore', '+998900000000', '0421'), '')
+  const restored = await cabinet()
+  assert.equal(restored.restored, true)
+  assert.equal(restored.storageScope, original.storageScope)
+  assert.deepEqual(restored.brands.find((b) => b.slot === 0).profile, brand)
+  assert.equal(restored.brands.find((b) => b.slot === 1).profile.name, 'Second')
+  await leaveDevice()
+  assert.equal((await cabinet()).brands.length, 0)
+  console.log('PASS account, independent sessions and brand recovery')
   console.log('PASS telegram + direct, duplicate, public comment, disabled, isolation')
 } finally {
   await getDb().end({ timeout: 1 })

@@ -7,18 +7,10 @@ import { createAiRunner, type AiTask } from './limited-ai'
 import { editDraft, emptyDraft, type DraftEdit, type PostDraft } from './post-drafts'
 import { type PlanId } from './smm-data'
 
-export type Brand = {
-  audience: string
-  name: string
-  logoUrl?: string
-  watermark: string
-  phone: string
-  introName?: string
-  outroName?: string
-  priceList: string
-}
-
-
+import { cabinet } from '@/app/cabinet-actions'
+import type { Brand } from './brand'
+export type { Brand } from './brand'
+type Account = Omit<Awaited<ReturnType<typeof cabinet>>, 'brands'>
 export type View = 'home' | 'projects' | 'pricing' | 'profile' | 'video' | 'ovoz' | 'tg' | 'insta' | 'service'
 
 type Toast = { id: number; message: string }
@@ -27,6 +19,8 @@ type PlanItem = { id: string; title: string; done: boolean; date: string }
 type Workspace = { brand: Brand; drafts: PostDraft[]; draftId: string; tasks: PlanItem[] }
 
 type Store = {
+  account: Account | null | undefined
+  bindPhone: (suffix: string) => void
   telegramConnected: boolean
   syncTelegram: (balance: number, connected: boolean) => void
   brands: Brand[]
@@ -41,7 +35,12 @@ type Store = {
   limits: number
   planId: PlanId
   pendingTask: AiTask | null
-  runAi: <T>(task: AiTask, request: () => Promise<Result<T>>, apply: (data: T) => void, signal?: AbortSignal) => Promise<void>
+  runAi: <T>(
+    task: AiTask,
+    request: () => Promise<Result<T>>,
+    apply: (data: T) => void,
+    signal?: AbortSignal,
+  ) => Promise<void>
   brand: Brand
   updateBrand: (brand: Brand) => void
   projects: PostDraft[]
@@ -62,48 +61,86 @@ const isEvening = () => {
 }
 
 export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
+  const [account, setAccount] = useState<Account | null>()
   const [view, setView] = useState<View>('home')
   const [activeService, setActiveService] = useState<string | null>(null)
   const [limits, setLimits] = useState(3)
-  const [planId,setPlanId]=useState<PlanId>("start")
+  const [planId, setPlanId] = useState<PlanId>('start')
   const [pendingTask, setPendingTask] = useState<AiTask | null>(null)
   const [dark, setDark] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const [brandIndex, switchBrand] = useState(0)
   const [connected, setConnected] = useState<number | null>(null)
-  const syncTelegram = useCallback((balance: number, active: boolean) => {
-    setLimits(balance)
-    setConnected(active ? brandIndex : null)
-  }, [brandIndex])
+  const syncTelegram = useCallback(
+    (balance: number, active: boolean) => {
+      setLimits(balance)
+      setConnected(active ? brandIndex : null)
+    },
+    [brandIndex],
+  )
   useEffect(() => {
     let live = true
     const refresh = async () => {
       const state = await wallet(brandIndex).catch(() => null)
-      if (live && state) { syncTelegram(state.balance, state.connected); setPlanId(state.plan) }
+      if (live && state) {
+        syncTelegram(state.balance, state.connected)
+        setPlanId(state.plan)
+      }
     }
-    if (view === 'tg') return
+    if (account === undefined || view === 'tg') return
     void refresh()
-    const timer = setInterval(() => { if (!document.hidden) void refresh() }, 60000)
-    return () => { live = false; clearInterval(timer) }
-  }, [brandIndex, syncTelegram, view])
-  const [workspaces, setWorkspaces] = useState<Workspace[]>(() => [
-    {
-      audience: 'Abituriyentlar va talabalar',
-      name: 'Ilm Nuri o‘quv markazi',
-      watermark: '@ilmnuri_uz',
-      phone: '+998 90 123 45 67',
-      priceList: 'Ingliz tili (3 oy) — 450 000 so‘m\nIELTS intensiv — 790 000 so‘m\nBolalar guruhi — 350 000 so‘m',
-    },
-    {
-      name: 'Naqsh dizayn', audience: 'Uyini bezatayotgan oilalar',
-      watermark: '@naqsh', phone: '', priceList: '',
-    },
-  ].map((brand) => ({ brand, draftId: 'first', drafts: [], tasks: [] })))
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, 60000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [brandIndex, syncTelegram, view, account])
+  const [workspaces, setWorkspaces] = useState<Workspace[]>(() =>
+    [
+      {
+        audience: 'Abituriyentlar va talabalar',
+        name: 'Ilm Nuri o‘quv markazi',
+        watermark: '@ilmnuri_uz',
+        phone: '+998 90 123 45 67',
+        priceList:
+          'Ingliz tili (3 oy) — 450 000 so‘m\nIELTS intensiv — 790 000 so‘m\nBolalar guruhi — 350 000 so‘m',
+      },
+      {
+        name: 'Naqsh dizayn',
+        audience: 'Uyini bezatayotgan oilalar',
+        watermark: '@naqsh',
+        phone: '',
+        priceList: '',
+      },
+    ].map((brand) => ({ brand, draftId: 'first', drafts: [], tasks: [] })),
+  )
+  useEffect(() => {
+    let live = true
+    cabinet()
+      .then(({ brands, ...status }) => {
+        if (!live) return
+        setWorkspaces((items) =>
+          items.map((w, i) => ({ ...w, brand: brands.find((b) => b.slot === i)?.profile ?? w.brand })),
+        )
+        setAccount(status)
+      })
+      .catch(() => {
+        if (live) setAccount(null)
+      })
+    return () => {
+      live = false
+    }
+  }, [])
   const { brand, drafts, draftId, tasks } = workspaces[brandIndex]
   // Capture the originating workspace so late AI responses stay with the right brand.
-  const updateWorkspace = useCallback((edit: (w: Workspace) => Workspace) => {
-    setWorkspaces((list) => list.map((w, i) => i === brandIndex ? edit(w) : w))
-  }, [brandIndex])
+  const updateWorkspace = useCallback(
+    (edit: (w: Workspace) => Workspace) => {
+      setWorkspaces((list) => list.map((w, i) => (i === brandIndex ? edit(w) : w)))
+    },
+    [brandIndex],
+  )
   const draft = useMemo(() => drafts.find((item) => item.id === draftId) ?? emptyDraft(draftId), [drafts, draftId])
   const projects = useMemo(() => drafts.filter((item) => item.transcript.trim() || item.content), [drafts])
 
@@ -128,28 +165,38 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
     setView(id === 'video' || id === 'ovoz' || id === 'tg' || id === 'insta' ? id : 'service')
   }, [])
 
-  const [run] = useState(() => createAiRunner({
-    setPending: setPendingTask,
-    charge: () => setLimits((value) => Math.max(0, value - 1)),
-    notify,
-  }))
+  const [run] = useState(() =>
+    createAiRunner({
+      setPending: setPendingTask,
+      charge: () => setLimits((value) => Math.max(0, value - 1)),
+      notify,
+    }),
+  )
   const runAi: Store['runAi'] = useCallback(
     (task, request, apply, signal) => run(limits, task, request, apply, signal),
     [limits, run],
   )
 
-  const updateDraft = useCallback((edit: DraftEdit) => {
-    updateWorkspace((w) => ({ ...w, drafts: editDraft(w.drafts, draftId, edit) }))
-  }, [draftId, updateWorkspace])
+  const updateDraft = useCallback(
+    (edit: DraftEdit) => {
+      updateWorkspace((w) => ({ ...w, drafts: editDraft(w.drafts, draftId, edit) }))
+    },
+    [draftId, updateWorkspace],
+  )
 
-  const openDraft = useCallback((id?: string) => {
-    const nextId = id ?? crypto.randomUUID()
-    updateWorkspace((w) => ({ ...w, draftId: nextId }))
-    openService('ovoz')
-  }, [openService, updateWorkspace])
+  const openDraft = useCallback(
+    (id?: string) => {
+      const nextId = id ?? crypto.randomUUID()
+      updateWorkspace((w) => ({ ...w, draftId: nextId }))
+      openService('ovoz')
+    },
+    [openService, updateWorkspace],
+  )
 
   const value = useMemo<Store>(
     () => ({
+      account,
+      bindPhone: (suffix) => setAccount((a) => (a ? { ...a, suffix } : a)),
       view,
       setView,
       activeService,
@@ -177,9 +224,28 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       notify,
     }),
     [
-      connected, syncTelegram, workspaces, brandIndex, tasks, updateWorkspace, view, activeService, openService, limits, planId, pendingTask, runAi,
-      brand, projects, draft,
-      updateDraft, openDraft, dark, toast, notify,
+      account,
+      connected,
+      syncTelegram,
+      workspaces,
+      brandIndex,
+      tasks,
+      updateWorkspace,
+      view,
+      activeService,
+      openService,
+      limits,
+      planId,
+      pendingTask,
+      runAi,
+      brand,
+      projects,
+      draft,
+      updateDraft,
+      openDraft,
+      dark,
+      toast,
+      notify,
     ],
   )
 

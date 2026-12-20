@@ -1,4 +1,5 @@
 'use client'
+import { brandForCopy } from '@/lib/brand'
 
 import { useState } from 'react'
 import { Copy, Loader2, Sparkles } from 'lucide-react'
@@ -14,7 +15,7 @@ export function TrendGenerator() {
   const { run: generate, pending, busy } = usePanelAi('trend')
 
   const run = () => {
-    return generate(() => generateTrends({ niche, brand }), setIdeas)
+    return generate(() => generateTrends({ niche, brand: brandForCopy(brand) }), setIdeas)
   }
 
   const copy = async (idea: TrendIdea) => {

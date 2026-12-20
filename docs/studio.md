@@ -23,7 +23,7 @@ Direct xabari yoki izohdan mijoz yaratiladi. Direct uchun ism kelmasa raqamli ID
 
 Tariflar bo‘limida bitta kutilayotgan chek ruxsat etiladi. Admin bankdagi haqiqiy tushum va operatsiya ilgari hisoblanmaganini tekshiradi. Bir xil to‘lov uchun boshqa rasm yuborilishini dastur avtomatik aniqlamaydi. Tasdiqlash bir tranzaksiyada bir marta limit qo‘shadi. Yangi tarif darhol kuchga kiradi, muddat amaldagi tugash vaqti yoki bugundan bir oyga uzayadi. Muddat tugaganda Start ko‘rinadi, qolgan kreditlar saqlanadi. Avtomatik pul yechish va Click/Payme integratsiyasi yo‘q. Admin 15 daqiqalik sessiyada so‘rovlarni ko‘radi, limitni bittadan o‘zgartiradi va yetti kundan eski ko‘rilgan rasmlarni tozalaydi. Tarix saqlanadi.
 
-Hozir hisob avvalgi smm-owner cookie fayliga bog‘langan. Brauzer almashsa yoki cookie o‘chsa kirish yo‘qoladi. Ommaviy pulli foydalanishdan oldin tiklanadigan akkaunt tizimi, bank solishtiruvi va ma’lumotlarni saqlash muddatlarini joriy qiling.
+Cookie orqali ochilgan hisobga telefon va PIN bog‘lash uchun docs/cabinet.md qo‘llanmasini ko‘ring. Bank solishtiruvi va ma’lumotlarni saqlash muddatlarini ham belgilang.
 
 ## Montajni tekshirish
 

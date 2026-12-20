@@ -27,7 +27,9 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 export function VideoStudio() {
-  const { notify, brandIndex } = useSmm()
+  const { notify, brandIndex, brand, account } = useSmm()
+  // Preserve existing local drafts while separating restored accounts on shared devices.
+  const storageKey=account?.restored ? account.storageScope+':'+brandIndex : brandIndex
   const canvas = useRef<HTMLCanvasElement>(null),
     urls = useRef<string[]>([]),
     job = useRef<AbortController | null>(null)
@@ -61,7 +63,7 @@ export function VideoStudio() {
     const ctrl = new AbortController()
     const t = setTimeout(
       () =>
-        void still(canvas.current!, p, time, ctrl.signal).catch(() => {
+        void still(canvas.current!, p, time, ctrl.signal, brand).catch(() => {
           if (!ctrl.signal.aborted) notify('Kadr ochilmadi')
         }),
       60,
@@ -70,7 +72,7 @@ export function VideoStudio() {
       clearTimeout(t)
       ctrl.abort()
     }
-  }, [busy, time, p, w, h, notify, clips])
+  }, [busy, time, p, w, h, notify, clips,brand])
   function edit(change: Partial<Project>, t = time) {
     const next = { ...p, ...change }
     set({ past: [...past.slice(-39), p], p: next, future: [] })
@@ -133,13 +135,13 @@ export function VideoStudio() {
     lock('Qurilma')
     try {
       if (action === 'save') {
-        await saveProject(brandIndex, p, ratio, size)
+        await saveProject(storageKey, p, ratio, size)
         notify('Shu brauzerga saqlandi')
       } else if (action === 'remove') {
-        await removeProject(brandIndex)
+        await removeProject(storageKey)
         notify('Nusxa o‘chirildi')
       } else {
-        const draft = await openProject(brandIndex, url)
+        const draft = await openProject(storageKey, url)
         if (!draft) return notify('Saqlangan nusxa topilmadi')
         edit(draft.p, 0)
         shape(draft.ratio)
@@ -165,6 +167,7 @@ export function VideoStudio() {
         mode,
         ctrl.signal,
         (n) => jump(audio ? at + n : n),
+        brand,
       )
       if (!blob || ctrl.signal.aborted) return
       if (audio) {
