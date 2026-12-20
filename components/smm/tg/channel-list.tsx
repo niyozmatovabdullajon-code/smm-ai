@@ -1,54 +1,63 @@
-'use client'
+import type { Channel, Controls } from './tg-admin'
+import { Panel, inputClass } from '../ui'
 
-import { Clock, Lock, Users } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { Panel } from '../ui'
-import { Switch } from '../profile-view'
-
-export type Channel = {
-  id: string
-  name: string
-  handle: string
-  subscribers: number
-  schedule: string
-  autoPost: boolean
-  vip?: boolean
-}
-
-export function ChannelList({ channels, onToggle }: { channels: Channel[]; onToggle: (id: string) => void }) {
+export function ChannelList({
+  channels,
+  selected,
+  select,
+  busy,
+  submit,
+}: Controls & {
+  channels: Channel[]
+  selected?: string
+  select: (id: string) => void
+}) {
   return (
-    <Panel title="Namunaviy kanallar" action={<span className="text-xs font-semibold text-success">{channels.filter((c) => c.autoPost).length} ta faol</span>}>
-      <ul className="flex flex-col gap-2">
-        {channels.map((channel) => (
-          <li key={channel.id} className="flex items-center gap-3 rounded-xl border bg-background p-3">
-            <span
-              className={cn(
-                'flex size-10 shrink-0 items-center justify-center rounded-full font-heading text-sm font-bold',
-                channel.vip ? 'bg-cta/15 text-cta' : 'bg-primary/10 text-primary',
-              )}
-              aria-hidden
-            >
-              {channel.vip ? <Lock className="size-4" /> : channel.name.slice(0, 1)}
-            </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span id={`ch-${channel.id}`} className="truncate text-sm font-semibold">
-                {channel.name}
-              </span>
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Users className="size-3" aria-hidden />
-                  {channel.subscribers.toLocaleString('ru-RU')}
-                </span>
-                <span className="flex items-center gap-1">
-                  <Clock className="size-3" aria-hidden />
-                  {channel.schedule}
-                </span>
-              </span>
-            </div>
-            <Switch checked={channel.autoPost} onChange={() => onToggle(channel.id)} labelledBy={`ch-${channel.id}`} />
-          </li>
-        ))}
-      </ul>
+    <Panel title="Kanallar">
+      {channels.length > 0 && (
+        <label className="text-sm">
+          Faol kanal
+          <select disabled={busy} value={selected} onChange={(e) => select(e.target.value)} className={inputClass}>
+            {channels.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title} · {c.chat}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <details open={!channels.length}>
+        <summary className="cursor-pointer font-semibold text-primary">Kanal ulash yoki tokenni yangilash</summary>
+        <p className="my-3 text-sm text-muted-foreground">
+          Botni kanalga administrator qilib qo‘shing. Post joylash, yopiq kanal uchun esa a’zo taklif qilish huquqini
+          ham bering. Ulanish shu brauzer cookie’siga bog‘lanadi.
+        </p>
+        <form
+          className="grid gap-3 sm:grid-cols-2"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            const el = e.currentTarget
+            const form = new FormData(el)
+            form.set('action', 'connect')
+            el.reset()
+            await submit(form)
+          }}
+        >
+          <input
+            required
+            name="token"
+            autoComplete="off"
+            type="password"
+            className={inputClass}
+            aria-label="Bot tokeni"
+            placeholder="BotFather tokeni"
+          />
+          <input required name="chat" className={inputClass} aria-label="Kanal" placeholder="@kanal yoki -100…" />
+          <button disabled={busy} className="rounded-xl bg-primary p-3 text-sm font-bold text-primary-foreground">
+            Tekshirish va ulash
+          </button>
+        </form>
+      </details>
     </Panel>
   )
 }

@@ -4,8 +4,9 @@ import { createAiRunner } from '../lib/limited-ai.ts'
 import { editDraft, emptyDraft } from '../lib/post-drafts.ts'
 import { statusLabel } from '../lib/service-status.ts'
 
-test('only editing is ready, publishing and payment are offline', () => {
+test('Telegram readiness follows the selected workspace', () => {
   assert.equal(statusLabel('ovoz'), 'Tayyor')
+  assert.equal(statusLabel('tg', true), 'Tayyor')
   assert.equal(statusLabel('video'), 'Sinov')
   for (const service of ['tg', 'insta', 'payment', 'referral', 'export']) {
     assert.equal(statusLabel(service), 'Ulanmagan')

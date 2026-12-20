@@ -75,7 +75,7 @@ export const SERVICES: {
   {
     id: 'tg',
     title: 'TG Avto-Admin',
-    description: 'Post va testlarni namunaviy kanalda rejalash',
+    description: 'Kanalga post va so‘rovnoma yuborish, obunalarni boshqarish',
     icon: '/icons/bot.webp',
     features: ['Rejalashtirilgan avtomatik postlar', 'Viktorina va testlar', 'Pullik obuna boshqaruvi'],
   },

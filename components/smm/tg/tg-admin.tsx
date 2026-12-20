@@ -1,37 +1,91 @@
 'use client'
 
-import { statusLabel } from '@/lib/service-status'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { telegramPanel, type Dashboard } from '@/app/telegram-actions'
 import { useSmm } from '@/lib/smm-store'
 import { ToolHeader } from '../ui'
-import { ChannelList, type Channel } from './channel-list'
+import { ChannelList } from './channel-list'
 import { PaidChannel } from './paid-channel'
 import { PostScheduler } from './post-scheduler'
 
-const SEED: Channel[] = [
-  { id: 'c1', name: 'Ilm Nuri | Ingliz tili', handle: '@ilmnuri_uz', subscribers: 12480, schedule: 'Har kuni 09:00, 18:00', autoPost: true },
-  { id: 'c2', name: 'IELTS 7+ Klub', handle: '@ielts7_klub', subscribers: 3920, schedule: 'Du, Chor, Ju · 20:00', autoPost: true },
-  { id: 'c3', name: 'Ilm Nuri VIP', handle: 'yopiq', subscribers: 214, schedule: 'Har kuni 07:30', autoPost: false, vip: true },
-]
+export type Controls = { busy: boolean; submit: (form: FormData) => Promise<boolean> }
+export type Channel = Dashboard['channels'][number]
 
 export function TgAdmin() {
-  const { limits } = useSmm()
-  const [channels, setChannels] = useState(SEED)
-
+  const { brandIndex, notify, syncTelegram } = useSmm()
+  const [data, setData] = useState<Dashboard>()
+  const [selected, select] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const locked = useRef(false)
+  const mounted = useRef(false)
+  const channel = data?.channels.find((c) => c.id === selected) ?? data?.channels[0]
+  const load = useCallback(
+    async (form?: FormData) => {
+      if (locked.current) return false
+      locked.current = true
+      setBusy(true)
+      try {
+        const result = await telegramPanel(brandIndex, form)
+        if (!mounted.current) return false
+        if (!result.data) {
+          setError(result.error || 'Natija olinmadi.')
+          if (form && result.error) notify(result.error)
+          return false
+        }
+        setError('')
+        setData(result.data)
+        syncTelegram(result.data.balance, result.data.channels.length > 0)
+        if (result.notice) notify(result.notice)
+        return true
+      } catch {
+        setError('Aloqa uzildi. Qayta yuborishdan oldin navbatni yangilang.')
+        return false
+      } finally {
+        locked.current = false
+        setBusy(false)
+      }
+    },
+    [brandIndex, notify, syncTelegram],
+  )
+  useEffect(() => {
+    mounted.current = true
+    void load()
+    const timer = setInterval(() => {
+      if (!document.hidden) void load()
+    }, 30000)
+    return () => {
+      mounted.current = false
+      clearInterval(timer)
+    }
+  }, [load])
+  const submit = (form: FormData) => {
+    if (channel) form.set('channel', channel.id)
+    return load(form)
+  }
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-5 lg:max-w-none">
-      <ToolHeader
-        title="TG Avto-Admin & Testlar"
-        subtitle={`${statusLabel('tg')} · Kanallar va navbat namunaviy. Postlar yuborilmaydi. Bo‘limdan chiqsangiz, navbat tozalanadi.`}
-        limits={limits}
-      />
-      <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
-        <div className="flex flex-col gap-5">
-          <ChannelList channels={channels} onToggle={(id) => setChannels((list) => list.map((c) => (c.id === id ? { ...c, autoPost: !c.autoPost } : c)))} />
-          <PaidChannel />
+    <div className="space-y-5">
+      <ToolHeader title="Telegram studiyasi" subtitle="Kanal yurituvchisi va yopiq kanal obunalari" />
+      {error && (
+        <p role="alert" className="rounded-xl border p-3 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <ChannelList busy={busy} submit={submit} channels={data?.channels ?? []} selected={channel?.id} select={select} />
+      <button className="text-sm font-semibold text-primary" disabled={busy} onClick={() => load()}>
+        {busy ? 'Kuting…' : 'Holatni yangilash'}
+      </button>
+      {channel && data && (
+        <div key={channel.id} className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
+          <PostScheduler busy={busy} submit={submit} jobs={data.jobs.filter((j) => j.channel === channel.id)} />
+          <PaidChannel
+            busy={busy}
+            submit={submit}
+            channel={channel}
+            passes={data.passes.filter((p) => p.channel === channel.id)}
+          />
         </div>
-        <PostScheduler channels={channels} />
-      </div>
+      )}
     </div>
   )
 }

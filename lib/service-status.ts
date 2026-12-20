@@ -19,6 +19,7 @@ export const serviceStatus = {
   admin: 'trial',
 } as const satisfies Record<Capability, keyof typeof statusLabels>
 
-export function statusLabel(service: Capability) {
+export function statusLabel(service: Capability, connected = false) {
+  if (service === 'tg' && connected) return statusLabels.ready
   return statusLabels[serviceStatus[service]]
 }
