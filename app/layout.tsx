@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ['latin', 'cyrillic'], variable: '--font-inter' }
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta' })
 
 export const metadata: Metadata = {
-  title: 'SMM.AI — Sun’iy intellekt bilan SMM studiya',
+  title: 'SMMchi — Sun’iy intellekt bilan SMM studiya',
   description:
     'Ovozdan post, AI Video Studiya, Telegram avto-admin va Instagram avto-sotuvchi — barchasi bitta o‘zbekcha SMM platformasida.',
   generator: 'v0.app',

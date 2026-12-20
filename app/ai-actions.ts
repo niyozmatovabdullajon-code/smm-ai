@@ -8,6 +8,7 @@ const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 
 const brandSchema = z
   .object({
+    audience: z.string().max(120),
     name: z.string().max(120),
     watermark: z.string().max(60),
     phone: z.string().max(40),
@@ -20,7 +21,7 @@ type Brand = z.infer<typeof brandSchema>
 
 const brandContext = (brand: Brand) =>
   brand
-    ? `Brend ma'lumotlari (kerak bo'lsa ishlating): nomi "${brand.name ?? ''}", akkaunt ${brand.watermark ?? ''}, telefon ${brand.phone ?? ''}. Narxlar ro'yxati:\n${brand.priceList ?? ''}`
+    ? `Brend ma'lumotlari (kerak bo'lsa ishlating): auditoriya "${brand.audience ?? ''}", nomi "${brand.name ?? ''}", akkaunt ${brand.watermark ?? ''}, telefon ${brand.phone ?? ''}. Narxlar ro'yxati:\n${brand.priceList ?? ''}`
     : ''
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }

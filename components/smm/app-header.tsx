@@ -1,44 +1,23 @@
 'use client'
 
-import { ChevronLeft, Moon, Sun } from 'lucide-react'
+import { Moon, Sun, Zap } from 'lucide-react'
 import { useSmm } from '@/lib/smm-store'
+import { BrandSwitcher } from './brand-switcher'
 
 export function AppHeader() {
-  const { view, setView, dark, toggleDark } = useSmm()
-  const inTool = ['video', 'ovoz', 'tg', 'insta', 'service'].includes(view)
-
+  const { dark, toggleDark, limits, setView } = useSmm()
   return (
-    <header className="sticky top-0 z-40 flex items-center justify-between border-b bg-background/90 px-4 py-3 backdrop-blur md:rounded-t-3xl md:px-8">
-      {inTool ? (
-        <button
-          type="button"
-          onClick={() => setView('home')}
-          className="flex items-center gap-1 rounded-lg py-1 pr-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="size-5" aria-hidden />
-          Orqaga
+    <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b bg-card/95 px-4 py-2.5 backdrop-blur md:px-8">
+      <BrandSwitcher />
+      <div className="flex shrink-0 items-center gap-1">
+        <button type="button" onClick={() => setView('pricing')} aria-label={`AI limiti: ${limits}. Tariflar`} className="flex min-h-11 items-center">
+          <span className="flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-foreground">
+            <Zap className="size-3.5" aria-hidden />{limits} limit
+          </span>
         </button>
-      ) : (
-        <button type="button" onClick={() => setView('home')} className="font-heading text-2xl font-extrabold tracking-tight text-primary">
-          SMM.AI
-        </button>
-      )}
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={toggleDark}
-          aria-label={dark ? 'Kunduzgi rejim' : 'Kechki rejim'}
-          className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('profile')}
-          aria-label="Profil"
-          className="ml-1 flex size-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground"
-        >
-          S
+        <button type="button" onClick={toggleDark} aria-label={dark ? 'Kunduzgi rejim' : 'Kechki rejim'}
+          className="grid size-11 place-items-center rounded-full hover:bg-muted">
+          {dark ? <Sun size={19} /> : <Moon size={19} />}
         </button>
       </div>
     </header>

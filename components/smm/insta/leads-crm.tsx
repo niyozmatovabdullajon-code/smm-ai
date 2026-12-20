@@ -50,7 +50,7 @@ export function LeadsCrm() {
     })
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5">
       <section aria-labelledby="xulosa" className="flex flex-col gap-3 rounded-2xl bg-primary p-4 text-primary-foreground">
         <div className="flex items-center justify-between gap-2">
           <h2 id="xulosa" className="flex items-center gap-2 text-sm font-bold">
@@ -67,7 +67,7 @@ export function LeadsCrm() {
             {summary ? 'Yangilash' : 'AI tahlil'}
           </button>
         </div>
-        <dl className="grid grid-cols-4 gap-2 text-center">
+        <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
           {[
             ['Jami', leads.length],
             ['Yangi', counts[0]],
@@ -75,7 +75,7 @@ export function LeadsCrm() {
             ['Konversiya', `${conversion}%`],
           ].map(([label, value]) => (
             <div key={label} className="flex flex-col rounded-xl bg-primary-foreground/10 py-2">
-              <dt className="order-2 text-xs opacity-80">{label}</dt>
+              <dt className="order-2 text-xs">{label}</dt>
               <dd className="order-1 font-heading text-lg font-bold">{value}</dd>
             </div>
           ))}
@@ -88,7 +88,7 @@ export function LeadsCrm() {
 
       <Panel title="Mijozlar (CRM)">
         <Segmented options={FILTERS} value={filter} onChange={setFilter} label="Holat bo‘yicha filtr" />
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Mijozlar jadvali">
           <table className="w-full min-w-[34rem] text-left text-sm">
             <thead className="text-xs text-muted-foreground">
               <tr className="border-b">

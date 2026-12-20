@@ -1,5 +1,7 @@
 'use client'
 
+import { QuickEditor } from './quick-editor'
+
 import { Loader2, Sparkles } from 'lucide-react'
 import { POST_VOICE_STYLES } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
@@ -10,7 +12,7 @@ import { TrendGenerator } from './trend-generator'
 import { VoiceRecorder } from './voice-recorder'
 
 export function OvozStudio() {
-  const { limits, brand, runAi, pendingTask, draft, updateDraft, openDraft, notify } = useSmm()
+  const { brand, runAi, pendingTask, draft, updateDraft, openDraft, notify } = useSmm()
   const { voice, transcript, content, tab } = draft
   const pending = pendingTask === 'post'
 
@@ -22,8 +24,8 @@ export function OvozStudio() {
   }
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-5">
-      <ToolHeader title="Ovozdan Post & Kontent Studiyasi" subtitle="Gapiring — AI Telegram, Reels va sotuv postini birdan yozadi" limits={limits} />
+    <div className="mx-auto flex max-w-2xl flex-col gap-5">
+      <ToolHeader title="Post muharriri" subtitle="Matn kiriting yoki ovoz yozing. AI uch xil post tayyorlaydi." />
 
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">Qoralama shu seansda Loyihalarda saqlanadi.</p>
@@ -37,24 +39,16 @@ export function OvozStudio() {
         </button>
       </div>
 
-      <VoiceRecorder
-        key={draft.id}
-        onTranscript={(text) => {
-          updateDraft(({ transcript: prev }) => ({ transcript: prev ? `${prev}\n${text}` : text }))
-          notify('Ovoz matnga o‘girildi')
-        }}
-        onError={notify}
-      />
-
       <Panel title="Ovoz uslubi">
         <Segmented options={POST_VOICE_STYLES} value={voice} onChange={(voice) => updateDraft({ voice })} label="Ovoz uslubi" />
         <label htmlFor="transcript" className="text-xs font-semibold text-muted-foreground">
-          Matn (tahrirlash mumkin)
+          Matnni belgilang yoki butun postni tahrirlang
         </label>
-        <textarea
+        <QuickEditor
+          key={draft.id}
           id="transcript"
           value={transcript}
-          onChange={(e) => updateDraft({ transcript: e.target.value })}
+          onValue={(text) => updateDraft({ transcript: text })}
           rows={4}
           maxLength={4000}
           placeholder="Masalan: Ertadan boshlab yangi ingliz tili guruhimiz ochiladi, birinchi dars bepul…"
@@ -80,6 +74,15 @@ export function OvozStudio() {
           onCopied={(ok) => notify(ok ? 'Nusxalandi' : 'Nusxalab bo‘lmadi')}
         />
       )}
+
+      <VoiceRecorder
+        key={draft.id}
+        onTranscript={(text) => {
+          updateDraft(({ transcript: prev }) => ({ transcript: prev ? `${prev}\n${text}` : text }))
+          notify('Ovoz matnga o‘girildi')
+        }}
+        onError={notify}
+      />
 
       <TrendGenerator />
     </div>
