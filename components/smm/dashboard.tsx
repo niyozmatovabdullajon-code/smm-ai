@@ -1,9 +1,11 @@
 'use client'
 
 import Image from 'next/image'
-import { Clapperboard, Plus } from 'lucide-react'
+import { FileText, CreditCard } from 'lucide-react'
+import { statusLabel } from '@/lib/service-status'
 import { PLANS, SERVICES } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
+import { DraftLink } from './projects-view'
 
 export function Dashboard() {
   const { limits, planId, setView, openService, projects } = useSmm()
@@ -27,8 +29,8 @@ export function Dashboard() {
           onClick={() => setView('pricing')}
           className="flex items-center justify-center gap-2 rounded-xl bg-cta px-5 py-3 text-sm font-semibold text-cta-foreground shadow-md transition-transform hover:scale-[1.02] active:scale-95"
         >
-          <Plus className="size-4" aria-hidden />
-          Hisobni to‘ldirish
+          <CreditCard className="size-4" aria-hidden />
+          Tariflarni ko‘rish
         </button>
       </section>
 
@@ -44,11 +46,6 @@ export function Dashboard() {
                 onClick={() => openService(service.id)}
                 className="group relative flex h-full w-full flex-col gap-3 rounded-2xl border bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
               >
-                {service.badge && (
-                  <span className="absolute right-3 top-3 rounded-md bg-cta px-2 py-0.5 text-[10px] font-bold tracking-wide text-cta-foreground">
-                    {service.badge}
-                  </span>
-                )}
                 <Image
                   src={service.icon || '/placeholder.svg'}
                   alt=""
@@ -56,6 +53,9 @@ export function Dashboard() {
                   height={72}
                   className="size-16 rounded-xl object-contain mix-blend-multiply transition-transform group-hover:scale-105 dark:mix-blend-normal md:size-18"
                 />
+                <span className="w-fit rounded-full bg-accent px-2 py-1 text-xs font-semibold text-accent-foreground">
+                  {statusLabel(service.id)}
+                </span>
                 <div className="flex flex-col gap-1">
                   <h3 className="text-base font-bold leading-tight">{service.title}</h3>
                   <p className="text-pretty text-xs leading-relaxed text-muted-foreground">{service.description}</p>
@@ -72,27 +72,21 @@ export function Dashboard() {
         </h2>
         {projects.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed bg-card p-6 text-center">
-            <Clapperboard className="size-6 text-muted-foreground" aria-hidden />
-            <p className="text-sm text-muted-foreground">Hali loyiha yo‘q. Birinchi videongizni yarating.</p>
+            <FileText className="size-6 text-muted-foreground" aria-hidden />
+            <p className="text-sm text-muted-foreground">Hali loyiha yo‘q. Birinchi postingizni yarating.</p>
             <button
               type="button"
-              onClick={() => openService('video')}
+              onClick={() => openService('ovoz')}
               className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground"
             >
-              AI Video Studiyani ochish
+              Ovozdan post yaratish
             </button>
           </div>
         ) : (
           <ul className="flex flex-col gap-2">
             {projects.slice(0, 3).map((project) => (
-              <li key={project.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
-                <span className="flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-                  <Clapperboard className="size-5" aria-hidden />
-                </span>
-                <div className="flex flex-col">
-                  <span className="text-sm font-semibold">{project.title}</span>
-                  <span className="text-xs text-muted-foreground">{project.type}</span>
-                </div>
+              <li key={project.id}>
+                <DraftLink draft={project} />
               </li>
             ))}
           </ul>

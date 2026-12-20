@@ -1,10 +1,10 @@
 'use client'
 
-import { Bell, ChevronLeft, Moon, Sun } from 'lucide-react'
+import { ChevronLeft, Moon, Sun } from 'lucide-react'
 import { useSmm } from '@/lib/smm-store'
 
 export function AppHeader() {
-  const { view, setView, dark, toggleDark, notify } = useSmm()
+  const { view, setView, dark, toggleDark } = useSmm()
   const inTool = ['video', 'ovoz', 'tg', 'insta', 'service'].includes(view)
 
   return (
@@ -34,20 +34,11 @@ export function AppHeader() {
         </button>
         <button
           type="button"
-          onClick={() => notify('Yangi bildirishnomalar yo‘q')}
-          aria-label="Bildirishnomalar"
-          className="relative flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <Bell className="size-5" />
-          <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-cta" aria-hidden />
-        </button>
-        <button
-          type="button"
           onClick={() => setView('profile')}
           aria-label="Profil"
           className="ml-1 flex size-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground"
         >
-          JA
+          S
         </button>
       </div>
     </header>

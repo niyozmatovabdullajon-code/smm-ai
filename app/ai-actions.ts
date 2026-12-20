@@ -23,7 +23,7 @@ const brandContext = (brand: Brand) =>
     ? `Brend ma'lumotlari (kerak bo'lsa ishlating): nomi "${brand.name ?? ''}", akkaunt ${brand.watermark ?? ''}, telefon ${brand.phone ?? ''}. Narxlar ro'yxati:\n${brand.priceList ?? ''}`
     : ''
 
-type Result<T> = { ok: true; data: T } | { ok: false; error: string }
+export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 
 const fail = (error: unknown): { ok: false; error: string } => {
   console.error('[v0] AI action failed:', error)

@@ -1,7 +1,8 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Mic, Square, Upload } from 'lucide-react'
+import { startRecording } from '@/lib/audio-recording'
 import { cn } from '@/lib/utils'
 import { transcribeAudio } from '@/app/ai-actions'
 import { Waveform } from '../studio/waveform'
@@ -9,56 +10,72 @@ import { Waveform } from '../studio/waveform'
 const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 export function VoiceRecorder({ onTranscript, onError }: { onTranscript: (text: string) => void; onError: (message: string) => void }) {
-  const [recording, setRecording] = useState(false)
+  const [phase, setPhase] = useState<'idle' | 'starting' | 'recording' | 'transcribing'>('idle')
   const [seconds, setSeconds] = useState(0)
-  const [transcribing, startTranscribe] = useTransition()
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const recordingRef = useRef<ReturnType<typeof startRecording> | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const mounted = useRef(false)
 
-  const send = (blob: Blob, name: string) => {
-    const form = new FormData()
-    form.append('audio', new File([blob], name, { type: blob.type || 'audio/webm' }))
-    startTranscribe(async () => {
+  useEffect(() => {
+    mounted.current = true
+    const cancelRecording = () => {
+      recordingRef.current?.cancel()
+      recordingRef.current = null
+    }
+    const onPageHide = () => {
+      cancelRecording()
+      setPhase('idle')
+    }
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      mounted.current = false
+      window.removeEventListener('pagehide', onPageHide)
+      cancelRecording()
+    }
+  }, [])
+
+  const send = async (blob: Blob, name: string) => {
+    setPhase('transcribing')
+    try {
+      const form = new FormData()
+      form.append('audio', new File([blob], name, { type: blob.type || 'audio/webm' }))
       const result = await transcribeAudio(form)
+      if (!mounted.current) return
       if (result.ok) onTranscript(result.data)
       else onError(result.error)
-    })
-  }
-
-  const start = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) return onError('Brauzeringiz ovoz yozishni qo‘llamaydi. Audio fayl yuklang.')
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const recorder = new MediaRecorder(stream)
-      const chunks: Blob[] = []
-      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
-      recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop())
-        send(new Blob(chunks, { type: recorder.mimeType }), 'ovoz.webm')
-      }
-      recorder.start()
-      recorderRef.current = recorder
-      setSeconds(0)
-      setRecording(true)
-      const startedAt = Date.now()
-      timerRef.current = setInterval(() => {
-        const elapsed = Math.floor((Date.now() - startedAt) / 1000)
-        setSeconds(elapsed)
-        if (elapsed >= 180) stop()
-      }, 500)
     } catch {
-      onError('Mikrofonga ruxsat berilmadi.')
+      if (mounted.current) onError('Audio matnga o‘girilmadi. Qayta urinib ko‘ring.')
+    } finally {
+      if (mounted.current) setPhase('idle')
     }
   }
 
-  const stop = () => {
-    if (timerRef.current) clearInterval(timerRef.current)
-    recorderRef.current?.state === 'recording' && recorderRef.current.stop()
-    setRecording(false)
+  const start = () => {
+    if (recordingRef.current) return
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      return onError('Brauzeringiz ovoz yozishni qo‘llamaydi. Audio fayl yuklang.')
+    }
+    setPhase('starting')
+    recordingRef.current = startRecording({
+      onStart: () => {
+        setSeconds(0)
+        setPhase('recording')
+      },
+      onTick: setSeconds,
+      onAudio: (blob) => {
+        recordingRef.current = null
+        void send(blob, 'ovoz.webm')
+      },
+      onError: (message) => {
+        recordingRef.current = null
+        setPhase('idle')
+        onError(message)
+      },
+    })
   }
 
-  const busy = transcribing
+  const recording = phase === 'recording'
+  const busy = phase === 'starting' || phase === 'transcribing'
 
   return (
     <div className="flex flex-col items-center gap-4 rounded-2xl border bg-card px-4 py-6">
@@ -67,7 +84,7 @@ export function VoiceRecorder({ onTranscript, onError }: { onTranscript: (text: 
         <span className={cn('absolute inset-2 rounded-full transition-colors', recording ? 'bg-cta/20' : 'bg-primary/10')} aria-hidden />
         <button
           type="button"
-          onClick={recording ? stop : start}
+          onClick={recording ? () => recordingRef.current?.stop() : start}
           disabled={busy}
           aria-label={recording ? 'Yozishni to‘xtatish' : 'Ovoz yozishni boshlash'}
           className={cn(
@@ -80,7 +97,7 @@ export function VoiceRecorder({ onTranscript, onError }: { onTranscript: (text: 
       </div>
 
       <div className="flex flex-col items-center gap-1" aria-live="polite">
-        <span className="font-mono text-sm font-semibold">{recording ? formatTime(seconds) : busy ? 'AI matnga o‘girmoqda…' : 'Bosing va gapiring'}</span>
+        <span className="font-mono text-sm font-semibold">{recording ? formatTime(seconds) : phase === 'starting' ? 'Mikrofon kutilmoqda…' : busy ? 'AI matnga o‘girmoqda…' : 'Bosing va gapiring'}</span>
         <span className="text-xs text-muted-foreground">Maksimal 3 daqiqa · o‘zbek tilida</span>
       </div>
 
@@ -90,6 +107,7 @@ export function VoiceRecorder({ onTranscript, onError }: { onTranscript: (text: 
         ref={fileRef}
         type="file"
         accept="audio/*"
+        disabled={busy || recording}
         className="sr-only"
         aria-label="Audio fayl yuklash"
         onChange={(e) => {

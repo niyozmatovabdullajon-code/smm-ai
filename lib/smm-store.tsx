@@ -1,6 +1,9 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { Result } from '@/app/ai-actions'
+import { createAiRunner, type AiTask } from './limited-ai'
+import { editDraft, emptyDraft, type DraftEdit, type PostDraft } from './post-drafts'
 import { PLANS, type PlanId } from './smm-data'
 
 export type Receipt = {
@@ -27,13 +30,6 @@ export type Brand = {
 
 export type AdminUser = { user: string; plan: string; limits: number }
 
-export type Project = {
-  id: string
-  title: string
-  type: string
-  createdAt: number
-}
-
 export type View = 'home' | 'projects' | 'pricing' | 'profile' | 'video' | 'ovoz' | 'tg' | 'insta' | 'service'
 
 type Toast = { id: number; message: string }
@@ -45,10 +41,9 @@ type Store = {
   openService: (id: string) => void
   limits: number
   planId: PlanId
-  consumeLimit: () => boolean
-  addBonus: (amount: number) => void
+  pendingTask: AiTask | null
+  runAi: <T>(task: AiTask, request: () => Promise<Result<T>>, apply: (data: T) => void, signal?: AbortSignal) => Promise<void>
   receipts: Receipt[]
-  submitReceipt: (receipt: Omit<Receipt, 'id' | 'createdAt' | 'status' | 'user'>) => void
   reviewReceipt: (id: string, status: 'approved' | 'rejected') => void
   cleanupOldReceipts: (scope: 'mine' | 'all') => number
   oldReceiptImages: (scope: 'mine' | 'all') => number
@@ -56,14 +51,14 @@ type Store = {
   updateBrand: (brand: Brand) => void
   adminUsers: AdminUser[]
   adjustUserLimit: (user: string, delta: number) => void
-  projects: Project[]
-  addProject: (project: Omit<Project, 'id' | 'createdAt'>) => void
+  projects: PostDraft[]
+  draft: PostDraft
+  updateDraft: (edit: DraftEdit) => void
+  openDraft: (id?: string) => void
   dark: boolean
   toggleDark: () => void
   toast: Toast | null
   notify: (message: string) => void
-  pricingIntent: PlanId | null
-  setPricingIntent: (id: PlanId | null) => void
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -91,12 +86,15 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<View>('home')
   const [activeService, setActiveService] = useState<string | null>(null)
   const [limits, setLimits] = useState(3)
-  const [planId, setPlanId] = useState<PlanId>('start')
+  const planId: PlanId = 'start'
+  const [pendingTask, setPendingTask] = useState<AiTask | null>(null)
   const [receipts, setReceipts] = useState<Receipt[]>(seedReceipts)
-  const [projects, setProjects] = useState<Project[]>([])
+  const [drafts, setDrafts] = useState<PostDraft[]>([])
+  const [draftId, setDraftId] = useState('first')
+  const draft = useMemo(() => drafts.find((item) => item.id === draftId) ?? emptyDraft(draftId), [drafts, draftId])
+  const projects = useMemo(() => drafts.filter((item) => item.transcript.trim() || item.content), [drafts])
   const [dark, setDark] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
-  const [pricingIntent, setPricingIntent] = useState<PlanId | null>(null)
   const [brand, setBrand] = useState<Brand>({
     name: 'Ilm Nuri o‘quv markazi',
     watermark: '@ilmnuri_uz',
@@ -131,35 +129,20 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
     setView(id === 'video' || id === 'ovoz' || id === 'tg' || id === 'insta' ? id : 'service')
   }, [])
 
-  const consumeLimit = useCallback(() => {
-    if (limits <= 0) return false
-    setLimits((value) => value - 1)
-    return true
-  }, [limits])
-
-  const addBonus = useCallback((amount: number) => setLimits((value) => value + amount), [])
-
-  const submitReceipt: Store['submitReceipt'] = useCallback((receipt) => {
-    setReceipts((list) => [
-      { ...receipt, id: crypto.randomUUID(), createdAt: Date.now(), status: 'pending', user: '@siz' },
-      ...list,
-    ])
-  }, [])
+  const [run] = useState(() => createAiRunner({
+    setPending: setPendingTask,
+    charge: () => setLimits((value) => Math.max(0, value - 1)),
+    notify,
+  }))
+  const runAi: Store['runAi'] = useCallback(
+    (task, request, apply, signal) => run(limits, task, request, apply, signal),
+    [limits, run],
+  )
 
   const reviewReceipt: Store['reviewReceipt'] = useCallback((id, status) => {
-    setReceipts((list) =>
-      list.map((receipt) => {
-        if (receipt.id !== id || receipt.status !== 'pending') return receipt
-        if (status === 'approved' && receipt.user === '@siz') {
-          const plan = PLANS.find((p) => p.id === receipt.planId)
-          if (plan) {
-            setPlanId(plan.id)
-            setLimits((value) => value + plan.limit)
-          }
-        }
-        return { ...receipt, status }
-      }),
-    )
+    setReceipts((list) => list.map((receipt) =>
+      receipt.id === id && receipt.status === 'pending' ? { ...receipt, status } : receipt
+    ))
   }, [])
 
   const isOldImage = useCallback(
@@ -189,9 +172,15 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
     [planId, limits, otherUsers],
   )
 
-  const addProject: Store['addProject'] = useCallback((project) => {
-    setProjects((list) => [{ ...project, id: crypto.randomUUID(), createdAt: Date.now() }, ...list])
-  }, [])
+  // Keep the original ID in the callback so late AI results cannot overwrite a different post.
+  const updateDraft = useCallback((edit: DraftEdit) => {
+    setDrafts((list) => editDraft(list, draftId, edit))
+  }, [draftId])
+
+  const openDraft = useCallback((id?: string) => {
+    setDraftId(id ?? crypto.randomUUID())
+    openService('ovoz')
+  }, [openService])
 
   const value = useMemo<Store>(
     () => ({
@@ -201,10 +190,9 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       openService,
       limits,
       planId,
-      consumeLimit,
-      addBonus,
+      pendingTask,
+      runAi,
       receipts,
-      submitReceipt,
       reviewReceipt,
       cleanupOldReceipts,
       oldReceiptImages,
@@ -213,15 +201,19 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       adminUsers,
       adjustUserLimit,
       projects,
-      addProject,
+      draft,
+      updateDraft,
+      openDraft,
       dark,
       toggleDark: () => setDark((d) => !d),
       toast,
       notify,
-      pricingIntent,
-      setPricingIntent,
     }),
-    [view, activeService, openService, limits, planId, consumeLimit, addBonus, receipts, submitReceipt, reviewReceipt, cleanupOldReceipts, oldReceiptImages, brand, adminUsers, adjustUserLimit, projects, addProject, dark, toast, notify, pricingIntent],
+    [
+      view, activeService, openService, limits, planId, pendingTask, runAi, receipts, reviewReceipt,
+      cleanupOldReceipts, oldReceiptImages, brand, adminUsers, adjustUserLimit, projects, draft,
+      updateDraft, openDraft, dark, toast, notify,
+    ],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
@@ -231,4 +223,22 @@ export function useSmm() {
   const store = useContext(StoreContext)
   if (!store) throw new Error('useSmm must be used inside SmmStoreProvider')
   return store
+}
+
+// Trend and quiz results are local to their panels. Don't charge for a discarded result.
+export function usePanelAi(task: 'trend' | 'quiz') {
+  const { runAi, pendingTask } = useSmm()
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    active.current = controller
+    return () => controller.abort()
+  }, [])
+
+  return {
+    pending: pendingTask === task,
+    busy: pendingTask !== null,
+    run: <T,>(request: () => Promise<Result<T>>, apply: (data: T) => void) =>
+      runAi(task, request, apply, active.current?.signal),
+  }
 }

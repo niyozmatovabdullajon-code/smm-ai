@@ -1,42 +1,32 @@
 'use client'
 
-import { useState } from 'react'
 import { Gift, Moon } from 'lucide-react'
+import { statusLabel } from '@/lib/service-status'
 import { PLANS } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
 import { BrandProfile } from './profile/brand-profile'
 import { ReceiptCleanupCard } from './profile/receipt-cleanup-card'
 
 export function ProfileView() {
-  const { planId, limits, dark, toggleDark, addBonus, notify } = useSmm()
-  const [invited, setInvited] = useState(false)
+  const { planId, limits, dark, toggleDark } = useSmm()
   const plan = PLANS.find((p) => p.id === planId)
-
-  const invite = async () => {
-    const link = `${window.location.origin}/?ref=jasur`
-    try {
-      await navigator.clipboard.writeText(link)
-    } catch {}
-    if (!invited) {
-      addBonus(3)
-      setInvited(true)
-      notify('Havola nusxalandi · +3 bonus limit qo‘shildi')
-    } else notify('Havola nusxalandi')
-  }
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5">
       <div className="flex items-center gap-4 rounded-2xl border bg-card p-5">
-        <span className="flex size-14 items-center justify-center rounded-full bg-primary font-heading text-lg font-bold text-primary-foreground">JA</span>
+        <span className="flex size-14 items-center justify-center rounded-full bg-primary font-heading text-lg font-bold text-primary-foreground">S</span>
         <div className="flex flex-col">
-          <h1 className="text-lg font-bold">Jasur Aliyev</h1>
+          <h1 className="text-lg font-bold">Namunaviy profil</h1>
           <p className="text-sm text-muted-foreground">
             {plan?.name} tarif · {limits} limit
           </p>
         </div>
       </div>
 
-      <ReceiptCleanupCard />
+      <section className="flex flex-col gap-3">
+        <p className="text-xs text-muted-foreground">Cheklar · {statusLabel('admin')}. Quyidagi to‘lovlar namuna uchun.</p>
+        <ReceiptCleanupCard />
+      </section>
 
       <BrandProfile />
 
@@ -45,10 +35,9 @@ export function ProfileView() {
           <Gift className="size-5 text-cta" aria-hidden />
           Do‘stingizni taklif qiling
         </div>
-        <p className="text-sm leading-relaxed text-muted-foreground">Har bir taklif qilingan do‘st uchun +3 bonus AI limit oling.</p>
-        <button type="button" onClick={invite} className="rounded-xl bg-cta py-3 text-sm font-semibold text-cta-foreground">
-          Taklif havolasini nusxalash
-        </button>
+        <p className="text-sm text-muted-foreground">
+          {statusLabel('referral')} · Taklif havolasi va bonuslar tez kunda ochiladi.
+        </p>
       </div>
 
       <div className="flex items-center justify-between rounded-2xl border bg-card p-4">

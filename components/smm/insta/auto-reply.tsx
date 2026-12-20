@@ -33,11 +33,11 @@ export function AutoReply() {
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col">
           <span id="ar-on" className="text-sm font-bold">
-            24/7 AI Avto-javob
+            Avtojavob namunasi
           </span>
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <span className={`size-1.5 rounded-full ${enabled ? 'bg-success' : 'bg-muted-foreground'}`} aria-hidden />
-            {enabled ? 'Faol · Reels izohlari va Direct' : 'O‘chirilgan'}
+            {enabled ? 'Javoblarni tahrirlash' : 'O‘chirilgan'}
           </span>
         </div>
         <Switch checked={enabled} onChange={() => setEnabled((v) => !v)} labelledBy="ar-on" />
@@ -99,7 +99,7 @@ export function AutoReply() {
           <span id="ar-phone" className="text-sm font-semibold">
             Telefon raqamini so‘rash
           </span>
-          <span className="text-xs text-muted-foreground">AI suhbatni davom ettirib +998… raqamni CRMga yozadi</span>
+          <span className="text-xs text-muted-foreground">So‘rov matnini namunada ko‘rish</span>
         </div>
         <Switch checked={askPhone} onChange={() => setAskPhone((v) => !v)} labelledBy="ar-phone" />
       </div>

@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Download, FileVideo, Glasses, Sparkles, Type, Wand2, Zap } from 'lucide-react'
+import { FileVideo, Glasses, Sparkles, Type, Wand2, Zap } from 'lucide-react'
+import { statusLabel, statusLabels } from '@/lib/service-status'
 import { cn } from '@/lib/utils'
 import { HOOK_TEMPLATES, INITIAL_SUBTITLES, type Subtitle } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
@@ -28,7 +29,7 @@ const scriptToSubtitles = (script: string): Subtitle[] =>
 const formatBytes = (bytes: number) => (bytes > 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${(bytes / 1e6).toFixed(1)} MB`)
 
 export function VideoStudio() {
-  const { setView, consumeLimit, addProject, notify, limits } = useSmm()
+  const { notify, limits } = useSmm()
   const [mode, setMode] = useState<InputMode>('gallery')
   const [file, setFile] = useState<File | null>(null)
   const [videoUrl, setVideoUrl] = useState<string | null>(null)
@@ -133,15 +134,6 @@ export function VideoStudio() {
     notify(`${next.length} ta subtitr yaratildi`)
   }
 
-  const exportVideo = () => {
-    if (!consumeLimit()) {
-      notify('Limit tugagan. Tarifni yangilang.')
-      return setView('pricing')
-    }
-    addProject({ title: file?.name.replace(/\.[^.]+$/, '') || hook || 'AI Video', type: 'AI Video Studiya' })
-    notify('Video eksport navbatiga qo‘shildi · 1 limit sarflandi')
-  }
-
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
@@ -159,7 +151,7 @@ export function VideoStudio() {
                 <Glasses className={cn('size-5', stream ? 'text-success' : 'text-muted-foreground')} aria-hidden />
                 <div className="flex flex-col">
                   <span className="text-sm font-semibold">Ray-Ban Meta / Kamera</span>
-                  <span className="text-xs text-muted-foreground">{stream ? 'Ulangan · Jonli oqim (POV)' : 'Ulanmagan'}</span>
+                  <span className="text-xs text-muted-foreground">{stream ? 'Ulangan · Jonli oqim (POV)' : statusLabels.disconnected}</span>
                 </div>
               </div>
               <button
@@ -227,9 +219,8 @@ export function VideoStudio() {
 
           <p className="flex items-center gap-2 rounded-xl border border-cta/40 bg-cta/10 px-3 py-2 text-xs font-semibold text-foreground">
             <Zap className="size-4 shrink-0 text-cta" aria-hidden />
-            {file
-              ? `Auto-siqish faol: ${formatBytes(file.size)} → ~${formatBytes(file.size * 0.15)} (85% tejaladi · HD)`
-              : 'Sifatni saqlab avto-siqish faol (≈85% hajm tejaladi · HD)'}
+            {file && `Asl hajm • ${formatBytes(file.size)}. `}
+            {statusLabel('video')} · Tahrirlarni ko‘rish mumkin. Video siqilmaydi.
           </p>
         </div>
 
@@ -295,16 +286,9 @@ export function VideoStudio() {
         </div>
       </div>
 
-      <div className="sticky bottom-20 z-10 md:bottom-4">
-        <button
-          type="button"
-          onClick={exportVideo}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 text-base font-bold text-primary-foreground shadow-lg shadow-primary/30"
-        >
-          <Download className="size-5" aria-hidden />
-          MP4 Yuklab olish (HD) · 1 limit
-        </button>
-      </div>
+      <p className="rounded-xl bg-muted px-4 py-3 text-center text-sm font-semibold text-muted-foreground">
+        MP4 eksporti · {statusLabel('export')}. Limit sarflanmaydi.
+      </p>
     </div>
   )
 }
