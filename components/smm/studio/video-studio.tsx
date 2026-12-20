@@ -1,294 +1,524 @@
 'use client'
-
-import { useEffect, useMemo, useState } from 'react'
-import { FileVideo, Glasses, Sparkles, Type, Wand2, Zap } from 'lucide-react'
-import { statusLabel, statusLabels } from '@/lib/service-status'
-import { cn } from '@/lib/utils'
-import { HOOK_TEMPLATES, INITIAL_SUBTITLES, type Subtitle } from '@/lib/smm-data'
+import { useEffect, useState, useRef } from 'react'
+import { saveProject, openProject, removeProject } from '@/lib/studio-storage'
+import { captionClip } from '@/app/ai-actions'
+import {
+  type Project,
+  type Clip,
+  render,
+  still,
+  position,
+  duration,
+  lengthOf,
+  loadMedia,
+  subtitles,
+} from '@/lib/montage'
 import { useSmm } from '@/lib/smm-store'
-import { Switch } from '../profile-view'
-import { InputModes, type InputMode } from './input-modes'
-import { MusicTrack } from './music-track'
-import { SubtitleEditor } from './subtitle-editor'
-import { TimelineLayers } from './timeline-layers'
-import { VideoPreview } from './video-preview'
-import { VoiceSelector } from './voice-selector'
 
-const INTRO = 5
-const OUTRO = 8
-const DEFAULT_LENGTH = 62
-
-const scriptToSubtitles = (script: string): Subtitle[] =>
-  script
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(0, 30)
-    .map((text, i) => ({ id: crypto.randomUUID(), start: i * 4, text: text.slice(0, 120), highlights: {} }))
-
-const formatBytes = (bytes: number) => (bytes > 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${(bytes / 1e6).toFixed(1)} MB`)
-
+const initial: Project = { clips: [], music: '', mix: 0.18, offset: 0, title: '', color: '#ffffff', fit: true }
+const uid = () => crypto.randomUUID()
+const sec = (n: number) => n.toFixed(2)
+const btn = 'rounded-xl border px-3 py-2 font-semibold hover:bg-accent disabled:opacity-40'
+function download(blob: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
 export function VideoStudio() {
-  const { notify, limits } = useSmm()
-  const [mode, setMode] = useState<InputMode>('gallery')
-  const [file, setFile] = useState<File | null>(null)
-  const [videoUrl, setVideoUrl] = useState<string | null>(null)
-  const [fullLength, setFullLength] = useState(DEFAULT_LENGTH)
-  const [stream, setStream] = useState<MediaStream | null>(null)
-  const [cameraError, setCameraError] = useState<string | null>(null)
-  const [script, setScript] = useState('')
-
-  const [subtitles, setSubtitles] = useState<Subtitle[]>(INITIAL_SUBTITLES)
-  const [emphasis, setEmphasis] = useState(true)
-  const [hook, setHook] = useState(HOOK_TEMPLATES[1])
-  const [voice, setVoice] = useState('diktor')
-  const [trackId, setTrackId] = useState<string | null>('tinch')
-  const [volume, setVolume] = useState(18)
-  const [intro, setIntro] = useState(true)
-  const [outro, setOutro] = useState(true)
-  const [trim, setTrim] = useState<[number, number]>([0, DEFAULT_LENGTH])
-
-  const [playing, setPlaying] = useState(false)
-  const [time, setTime] = useState(INTRO + 1)
-
-  const mainLength = trim[1] - trim[0]
-  const total = (intro ? INTRO : 0) + mainLength + (outro ? OUTRO : 0)
-
-  const segment: 'intro' | 'main' | 'outro' = intro && time < INTRO ? 'intro' : outro && time >= total - OUTRO ? 'outro' : 'main'
-  const mainTime = Math.max(0, time - (intro ? INTRO : 0))
-  const sourceTime = trim[0] + Math.min(mainTime, mainLength)
-
-  const activeSubtitle = useMemo(() => {
-    const sorted = [...subtitles].sort((a, b) => a.start - b.start)
-    return sorted.findLast((s) => s.start <= mainTime && mainTime < s.start + 5) ?? null
-  }, [subtitles, mainTime])
-
-  useEffect(() => {
-    if (!playing) return
-    const id = setInterval(() => {
-      setTime((t) => {
-        if (t + 0.1 >= total) {
-          setPlaying(false)
-          return total
-        }
-        return t + 0.1
-      })
-    }, 100)
-    return () => clearInterval(id)
-  }, [playing, total])
-
-  useEffect(() => {
-    if (!file) return
-    const url = URL.createObjectURL(file)
-    setVideoUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-
-  useEffect(() => () => stream?.getTracks().forEach((t) => t.stop()), [stream])
-
-  const onFile = (next: File | undefined) => {
-    if (!next) return
-    if (!next.type.startsWith('video/')) return notify('Faqat video fayl yuklang')
-    const probe = document.createElement('video')
-    probe.preload = 'metadata'
-    probe.onloadedmetadata = () => {
-      const length = Math.max(2, Math.round(probe.duration))
-      setFullLength(length)
-      setTrim([0, length])
-      URL.revokeObjectURL(probe.src)
-    }
-    probe.src = URL.createObjectURL(next)
-    setFile(next)
-    setTime(0)
-    setPlaying(false)
+  const { notify, brandIndex } = useSmm()
+  const canvas = useRef<HTMLCanvasElement>(null),
+    urls = useRef<string[]>([]),
+    job = useRef<AbortController | null>(null)
+  const [history, set] = useState({ past: [] as Project[], p: initial, future: [] as Project[] })
+  const { past, p, future } = history,
+    { clips } = p
+  const [time, jump] = useState(0),
+    [busy, lock] = useState(''),
+    [ratio, shape] = useState('9:16'),
+    [size, resize] = useState(720)
+  const [file, save] = useState<Blob>()
+  const total = duration(clips)
+  const { c, source, at } = clips.length ? position(clips, time) : { c: null, source: 0, at: 0 }
+  const i = c ? clips.indexOf(c) : 0
+  const w = ratio === '16:9' ? (size * 16) / 9 : size,
+    h = ratio === '9:16' ? (size * 16) / 9 : size
+  function url(f: Blob) {
+    const u = URL.createObjectURL(f)
+    urls.current.push(u)
+    return u
   }
-
-  const connectCamera = async () => {
-    setCameraError(null)
+  useEffect(
+    () => () => {
+      job.current?.abort()
+      urls.current.forEach((u) => URL.revokeObjectURL(u))
+    },
+    [],
+  )
+  useEffect(() => {
+    if (busy || !canvas.current || !clips.length) return
+    const ctrl = new AbortController()
+    const t = setTimeout(
+      () =>
+        void still(canvas.current!, p, time, ctrl.signal).catch(() => {
+          if (!ctrl.signal.aborted) notify('Kadr ochilmadi')
+        }),
+      60,
+    )
+    return () => {
+      clearTimeout(t)
+      ctrl.abort()
+    }
+  }, [busy, time, p, w, h, notify, clips])
+  function edit(change: Partial<Project>, t = time) {
+    const next = { ...p, ...change }
+    set({ past: [...past.slice(-39), p], p: next, future: [] })
+    jump(Math.min(duration(next.clips), Math.max(0, t)))
+    save(undefined)
+  }
+  function patch(change: Partial<Clip>, t = time) {
+    edit({ clips: clips.map((x) => (x === c ? { ...x, ...change } : x)) }, t)
+  }
+  function move(n: number) {
+    const next = [...clips]
+    next.splice(n, 0, ...next.splice(i, 1))
+    edit({ clips: next }, duration(next.slice(0, n)) + 0.001)
+  }
+  async function add(files: File[], music = false) {
+    if (!files.length) return
+    lock('Yuklanmoqda')
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-      setStream(media)
+      const next = [...clips]
+      for (const f of files) {
+        const u = url(f),
+          v = await loadMedia(u, undefined, music)
+        if (music) {
+          edit({ music: u })
+          return
+        }
+        next.push({
+          id: uid(),
+          url: u,
+          name: f.name,
+          duration: v.duration,
+          start: 0,
+          end: v.duration,
+          speed: 1,
+          volume: 1,
+          rotate: 0,
+          brightness: 100,
+          filter: 'contrast(100%)',
+          zoom: 1,
+          cues: [],
+        })
+      }
+      edit({ clips: next }, total)
     } catch {
-      setCameraError('Kameraga ruxsat berilmadi yoki qurilma topilmadi.')
+      notify('Fayl ochilmadi. Boshqa formatni tanlang.')
+    } finally {
+      lock('')
     }
   }
-
-  const disconnectCamera = () => {
-    stream?.getTracks().forEach((t) => t.stop())
-    setStream(null)
+  async function local(action: 'save' | 'open' | 'remove') {
+    if (
+      action !== 'open' &&
+      !confirm(
+        action === 'save'
+          ? 'Shu brend uchun qurilmadagi nusxa yangilansinmi?'
+          : 'Qurilmadagi saqlangan nusxa o‘chirilsinmi?',
+      )
+    )
+      return
+    lock('Qurilma')
+    try {
+      if (action === 'save') {
+        await saveProject(brandIndex, p, ratio, size)
+        notify('Shu brauzerga saqlandi')
+      } else if (action === 'remove') {
+        await removeProject(brandIndex)
+        notify('Nusxa o‘chirildi')
+      } else {
+        const draft = await openProject(brandIndex, url)
+        if (!draft) return notify('Saqlangan nusxa topilmadi')
+        edit(draft.p, 0)
+        shape(draft.ratio)
+        resize(draft.size)
+      }
+    } catch {
+      notify('Qurilma xotirasi va brauzer ruxsatlarini tekshiring')
+    } finally {
+      lock('')
+    }
   }
-
-  const changeMode = (next: InputMode) => {
-    if (next !== 'glasses') disconnectCamera()
-    setMode(next)
+  async function run(mode: 'play' | 'export' | 'audio') {
+    if (!c || job.current) return
+    const ctrl = (job.current = new AbortController())
+    lock(mode === 'play' ? 'Ijro' : mode === 'audio' ? 'AI subtitr' : 'Eksport')
+    if (mode === 'export') save(undefined)
+    try {
+      const audio = mode === 'audio'
+      const blob = await render(
+        canvas.current!,
+        audio ? { ...p, clips: [c] } : p,
+        mode === 'play' && time < total - 0.05 ? time : 0,
+        mode,
+        ctrl.signal,
+        (n) => jump(audio ? at + n : n),
+      )
+      if (!blob || ctrl.signal.aborted) return
+      if (audio) {
+        const form = new FormData()
+        form.set('audio', blob, 'clip.' + blob.type.split('/')[1])
+        const result = await captionClip(form)
+        if (ctrl.signal.aborted) return
+        if (!result.ok) throw Error(result.error)
+        const cues = result.data
+          .map((q) => ({ ...q, start: c.start + q.start, end: Math.min(c.end, c.start + q.end) }))
+          .filter((q) => q.start < q.end)
+        if (!cues.length) throw Error('Vaqtlar mos kelmadi')
+        patch({ cues }, at + 0.001)
+      } else save(blob)
+    } catch (e) {
+      if (!ctrl.signal.aborted) notify(e instanceof Error ? e.message : 'Xatolik')
+    } finally {
+      job.current = null
+      lock('')
+    }
   }
-
-  const generateFromScript = () => {
-    const next = scriptToSubtitles(script)
-    if (next.length === 0) return notify('Avval ssenariy matnini kiriting')
-    setSubtitles(next)
-    const length = Math.max(8, next.length * 4 + 2)
-    setFullLength(length)
-    setTrim([0, length])
-    setVoice('dublyaj')
-    notify(`${next.length} ta subtitr yaratildi`)
-  }
-
+  const range = (label: string, n: number, min: number, max: number, step: number, fn: (x: number) => void) => (
+    <label className="grid gap-1">
+      {label} · {sec(n)}
+      <input
+        aria-label={label}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={n}
+        onChange={(e) => fn(+e.target.value)}
+      />
+    </label>
+  )
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-bold">AI Video Studiya</h1>
-        <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">{limits} limit</span>
+    <section className="mx-auto max-w-5xl space-y-4 text-sm [&_input]:min-w-0 [&_input]:accent-primary [&_select]:rounded-lg [&_select]:border [&_select]:bg-card [&_select]:p-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">AI Video Studiya</h1>
+        {busy && (
+          <button className={btn} onClick={() => job.current?.abort()} disabled={!job.current}>
+            {busy} · To‘xtatish
+          </button>
+        )}
       </div>
-
-      <InputModes mode={mode} onChange={changeMode} />
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_1fr]">
-        <div className="flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start">
-          {mode === 'glasses' && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3">
-              <div className="flex items-center gap-2">
-                <Glasses className={cn('size-5', stream ? 'text-success' : 'text-muted-foreground')} aria-hidden />
-                <div className="flex flex-col">
-                  <span className="text-sm font-semibold">Ray-Ban Meta / Kamera</span>
-                  <span className="text-xs text-muted-foreground">{stream ? 'Ulangan · Jonli oqim (POV)' : statusLabels.disconnected}</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={stream ? disconnectCamera : connectCamera}
-                className={cn('rounded-lg px-3 py-1.5 text-xs font-semibold', stream ? 'border' : 'bg-primary text-primary-foreground')}
-              >
-                {stream ? 'Uzish' : 'Ulash'}
-              </button>
-            </div>
-          )}
-          {cameraError && (
-            <p role="alert" className="text-sm text-destructive">
-              {cameraError}
-            </p>
-          )}
-
-          <VideoPreview
-            videoUrl={mode === 'gallery' ? videoUrl : null}
-            stream={mode === 'glasses' ? stream : null}
-            time={mode === 'gallery' && videoUrl ? sourceTime : time}
-            duration={total}
-            playing={playing}
-            onTogglePlay={() => {
-              if (time >= total) setTime(0)
-              setPlaying((p) => !p)
-            }}
-            onSeek={(t) => setTime(Math.min(t, total))}
-            subtitle={activeSubtitle}
-            emphasis={emphasis}
-            hook={hook}
-            segment={stream ? 'main' : segment}
-          />
-
-          {mode === 'gallery' && (
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed p-3 hover:border-primary">
-              <FileVideo className="size-6 shrink-0 text-primary" aria-hidden />
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-semibold">{file ? file.name : 'Galereyadan video yuklash'}</span>
-                <span className="text-xs text-muted-foreground">MP4, MOV · 4K gacha</span>
-              </div>
-              <input type="file" accept="video/*" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
-            </label>
-          )}
-
-          {mode === 'text' && (
-            <div className="flex flex-col gap-2">
-              <label htmlFor="script" className="text-sm font-semibold">
-                Ssenariy yoki ovozli xabar matni
+      <fieldset disabled={!!busy} className="grid min-w-0 gap-4 lg:grid-cols-[1fr_1.1fr]">
+        <div className="min-w-0 space-y-3">
+          <div className="grid h-[38vh] place-items-center overflow-hidden rounded-2xl bg-[#10121c] text-white">
+            <canvas ref={canvas} width={w} height={h} className={c ? 'max-h-[38vh] max-w-full' : 'hidden'} />
+            {!c && (
+              <label className="cursor-pointer p-5 text-center text-lg" htmlFor="clips">
+                ＋ Video tanlang
+                <br />
+                <small>Bir nechta klipni birlashtiring</small>
               </label>
-              <textarea
-                id="script"
-                rows={5}
-                value={script}
-                onChange={(e) => setScript(e.target.value.slice(0, 2000))}
-                placeholder="Masalan: Bizning o‘quv markazimizda yangi kurs boshlandi. Birinchi dars bepul!"
-                className="resize-none rounded-xl border bg-card p-3 text-sm leading-relaxed outline-none focus:border-primary"
-              />
-              <button type="button" onClick={generateFromScript} className="flex items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground">
-                <Wand2 className="size-4" aria-hidden />
-                Ssenariydan subtitr yaratish
-              </button>
-            </div>
-          )}
-
-          <p className="flex items-center gap-2 rounded-xl border border-cta/40 bg-cta/10 px-3 py-2 text-xs font-semibold text-foreground">
-            <Zap className="size-4 shrink-0 text-cta" aria-hidden />
-            {file && `Asl hajm • ${formatBytes(file.size)}. `}
-            {statusLabel('video')} · Tahrirlarni ko‘rish mumkin. Video siqilmaydi.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <TimelineLayers
-            intro={intro}
-            outro={outro}
-            mainLength={mainLength}
-            trimStart={trim[0]}
-            trimEnd={trim[1]}
-            fullLength={fullLength}
-            onToggleIntro={() => setIntro((v) => !v)}
-            onToggleOutro={() => setOutro((v) => !v)}
-            onTrim={(s, e) => setTrim([s, e])}
-          />
-
-          <section aria-labelledby="hook" className="flex flex-col gap-3">
-            <h3 id="hook" className="flex items-center gap-1.5 text-sm font-bold">
-              <Type className="size-4 text-primary" aria-hidden />
-              Sarlavha (Hook) — dastlabki 3 soniya
-            </h3>
-            <input
-              value={hook}
-              onChange={(e) => setHook(e.target.value.slice(0, 60))}
-              aria-label="Hook matni"
-              className="rounded-xl border bg-card px-3 py-2 text-sm outline-none focus:border-primary"
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {HOOK_TEMPLATES.map((template) => (
-                <button
-                  key={template}
-                  type="button"
-                  onClick={() => setHook(template)}
-                  className={cn('rounded-full border px-3 py-1 text-xs', hook === template ? 'border-primary bg-accent font-semibold text-accent-foreground' : 'text-muted-foreground')}
-                >
-                  {template}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <div className="flex items-center justify-between rounded-xl border bg-card p-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-4 text-highlight" aria-hidden />
-              <span id="emphasis-label" className="text-sm font-semibold">
-                Emotsional urg‘u (Sariq / Qizil)
-              </span>
-            </div>
-            <Switch checked={emphasis} onChange={() => setEmphasis((v) => !v)} labelledBy="emphasis-label" />
+            )}
           </div>
-
-          <SubtitleEditor
-            subtitles={subtitles}
-            activeId={activeSubtitle?.id ?? null}
-            emphasis={emphasis}
-            onChange={setSubtitles}
-            onSeek={(start) => setTime(start + (intro ? INTRO : 0))}
-          />
-
-          <VoiceSelector value={voice} onChange={setVoice} sample={subtitles.map((s) => s.text).join('. ')} />
-
-          <MusicTrack trackId={trackId} onTrackChange={setTrackId} volume={volume} onVolumeChange={setVolume} progress={total ? time / total : 0} />
+          <div className="flex flex-wrap items-center gap-2">
+            <label className={btn + ' cursor-pointer'}>
+              ＋ Video
+              <input
+                className="sr-only"
+                id="clips"
+                type="file"
+                multiple
+                accept="video/*"
+                onChange={(e) => {
+                  void add(Array.from(e.target.files || []))
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            <label className={btn + ' cursor-pointer'}>
+              Kamera
+              <input
+                type="file"
+                className="sr-only"
+                accept="video/*"
+                capture="environment"
+                onChange={(e) => {
+                  void add(Array.from(e.target.files || []))
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            <button className={btn} disabled={!c} onClick={() => run('play')}>
+              ▶ Ijro
+            </button>
+            <button
+              className={btn}
+              disabled={!past.length}
+              onClick={() => {
+                set({ past: past.slice(0, -1), p: past.at(-1)!, future: [p, ...future] })
+                jump(0)
+                save(undefined)
+              }}
+            >
+              ↶ Ortga
+            </button>
+            <button
+              className={btn}
+              disabled={!future.length}
+              onClick={() => {
+                set({ past: [...past, p], p: future[0], future: future.slice(1) })
+                jump(0)
+                save(undefined)
+              }}
+            >
+              ↷ Qaytarish
+            </button>
+          </div>
+          {range('Vaqt (s) / ' + sec(total), time, 0, total, 0.01, jump)}
+          <div className="flex gap-1 overflow-x-auto">
+            {clips.map((x, j) => (
+              <button
+                key={x.id}
+                className={
+                  'min-w-24 truncate rounded-lg p-2 text-left ' +
+                  (c === x ? 'bg-primary text-primary-foreground' : 'bg-muted')
+                }
+                style={{ flexGrow: lengthOf(x) }}
+                onClick={() => jump(duration(clips.slice(0, j)) + 0.001)}
+              >
+                {j + 1} · {sec(lengthOf(x))} s<br />
+                {x.name}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <select
+              aria-label="Kadr"
+              value={ratio}
+              onChange={(e) => {
+                shape(e.target.value)
+                save(undefined)
+              }}
+            >
+              {['9:16', '1:1', '16:9'].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Sifat"
+              value={size}
+              onChange={(e) => {
+                resize(+e.target.value)
+                save(undefined)
+              }}
+            >
+              {[360, 720, 1080].map((n) => (
+                <option key={n} value={n}>
+                  {n}p
+                </option>
+              ))}
+            </select>
+            <button
+              disabled={!c}
+              className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground disabled:opacity-40"
+              onClick={() => run('export')}
+            >
+              Eksport
+            </button>
+            {file && (
+              <button className={btn} onClick={() => download(file, 'studio.' + file.type.split('/')[1])}>
+                Yuklab olish · {file.type}
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Chiqishdan oldin montajni saqlang. Har brend uchun shu brauzerda bitta nusxa saqlanadi. Eksport
+            davomida oynani ochiq tuting. MP4 yoki WebM formatini brauzer tanlaydi.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button className={btn} disabled={!c} onClick={() => local('save')}>
+              Montajni saqlash
+            </button>
+            <button className={btn} onClick={() => local('open')}>
+              Nusxani ochish
+            </button>
+            <button className={btn} onClick={() => local('remove')}>
+              Nusxani o‘chirish
+            </button>
+          </div>
         </div>
-      </div>
-
-      <p className="rounded-xl bg-muted px-4 py-3 text-center text-sm font-semibold text-muted-foreground">
-        MP4 eksporti · {statusLabel('export')}. Limit sarflanmaydi.
-      </p>
-    </div>
+        <div className="min-w-0 space-y-4 rounded-2xl border bg-card p-4">
+          {c && (
+            <>
+              <h2 className="truncate font-bold">
+                {i + 1}. {c.name}
+              </h2>
+              <div className="flex flex-wrap gap-1">
+                <button className={btn} disabled={!i} onClick={() => move(i - 1)}>
+                  ← Chapga
+                </button>
+                <button
+                  className={btn}
+                  disabled={source - c.start < 0.1 || c.end - source < 0.1}
+                  onClick={() =>
+                    edit(
+                      {
+                        clips: clips.flatMap((x) =>
+                          x === c
+                            ? [
+                                { ...c, end: source },
+                                { ...c, id: uid(), start: source },
+                              ]
+                            : [x],
+                        ),
+                      },
+                      time + 0.001,
+                    )
+                  }
+                >
+                  ✂ Bo‘lish
+                </button>
+                <button className={btn} disabled={i === clips.length - 1} onClick={() => move(i + 1)}>
+                  O‘ngga →
+                </button>
+                <button className={btn} onClick={() => edit({ clips: clips.filter((x) => x !== c) }, at)}>
+                  Olib tashlash
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {range('Boshi', c.start, 0, c.end - 0.1, 0.01, (start) => patch({ start }, at + 0.001))}
+                {range('Oxiri', c.end, c.start + 0.1, c.duration, 0.01, (end) =>
+                  patch({ end }, at + (end - c.start) / c.speed - 0.02),
+                )}
+                {range('Tezlik', c.speed, 0.5, 2, 0.25, (speed) =>
+                  patch({ speed }, at + (source - c.start) / speed),
+                )}
+                {range('Klip ovozi', c.volume, 0, 1, 0.01, (volume) => patch({ volume }))}
+                {range('Yorug‘lik', c.brightness, 40, 170, 1, (brightness) => patch({ brightness }))}
+                {range('Masshtab', c.zoom, 1, 3, 0.05, (zoom) => patch({ zoom }))}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button className={btn} onClick={() => patch({ rotate: (c.rotate + 90) % 360 })}>
+                  ↻ 90°
+                </button>
+                <button className={btn} onClick={() => edit({ fit: !p.fit })}>
+                  {p.fit ? 'To‘ldirish' : 'Sig‘dirish'}
+                </button>
+                <select aria-label="Filtr" value={c.filter} onChange={(e) => patch({ filter: e.target.value })}>
+                  <option value="contrast(100%)">Tabiiy</option>
+                  <option value="grayscale(100%)">Oq-qora</option>
+                  <option value="sepia(45%)">Iliq</option>
+                  <option value="saturate(160%)">Yorqin</option>
+                </select>
+              </div>
+            </>
+          )}
+          <label className="block font-semibold">
+            Fon musiqasi
+            <input
+              className="mt-2 block w-full text-xs"
+              type="file"
+              accept="audio/*"
+              onChange={(e) => {
+                void add(Array.from(e.target.files || []), true)
+                e.target.value = ''
+              }}
+            />
+          </label>
+          {p.music && (
+            <>
+              {range('Fon ovozi', p.mix, 0, 1, 0.01, (mix) => edit({ mix }))}
+              {range('Musiqa boshi (s)', p.offset, 0, 180, 0.1, (offset) => edit({ offset }))}
+              <button className={btn} onClick={() => edit({ music: '' })}>
+                Musiqani olib tashlash
+              </button>
+            </>
+          )}
+          <input
+            className="w-full rounded-lg border p-2"
+            placeholder="Video sarlavhasi"
+            maxLength={80}
+            value={p.title}
+            onChange={(e) => edit({ title: e.target.value })}
+          />
+          {c && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className={btn}
+                  onClick={() =>
+                    patch({
+                      cues: [
+                        ...c.cues,
+                        { start: Math.min(source, c.end - 0.1), end: Math.min(source + 3, c.end), text: '' },
+                      ],
+                    })
+                  }
+                >
+                  ＋ Subtitr
+                </button>
+                <input
+                  type="color"
+                  aria-label="Matn rangi"
+                  value={p.color}
+                  onChange={(e) => edit({ color: e.target.value })}
+                />
+                <button className={btn} onClick={() => run('audio')}>
+                  AI subtitr · 1 limit
+                </button>
+                <button
+                  className={btn}
+                  disabled={!subtitles(clips)}
+                  onClick={() => download(new Blob([subtitles(clips)]), 'studio.srt')}
+                >
+                  SRT ↓
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                AI tanlangan klip ovozini serverga yuboradi va subtitrlarini almashtiradi. Vaqtlar asl klip
+                soniyalarida. Natijani tekshiring.
+              </p>
+              {c.cues.map((q, j) => (
+                <div key={j} className="grid grid-cols-[1fr_1fr_auto] gap-1">
+                  <input
+                    className="col-span-3 rounded border p-2"
+                    placeholder="Subtitr matni"
+                    maxLength={160}
+                    value={q.text}
+                    onChange={(e) =>
+                      patch({ cues: c.cues.map((a) => (a === q ? { ...a, text: e.target.value } : a)) })
+                    }
+                  />
+                  {(['start', 'end'] as const).map((k) => (
+                    <input
+                      key={k}
+                      aria-label={k}
+                      type="number"
+                      min={0}
+                      max={c.duration}
+                      step=".01"
+                      value={+sec(q[k])}
+                      onChange={(e) =>
+                        patch({
+                          cues: c.cues.map((a) =>
+                            a === q ? { ...a, [k]: Math.min(c.duration, Math.max(0, +e.target.value)) } : a,
+                          ),
+                        })
+                      }
+                    />
+                  ))}
+                  <button className={btn} onClick={() => patch({ cues: c.cues.filter((a) => a !== q) })}>
+                    ×
+                  </button>
+                  {q.start >= q.end && <small className="col-span-3">Tugash vaqtini tekshiring</small>}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </fieldset>
+    </section>
   )
 }

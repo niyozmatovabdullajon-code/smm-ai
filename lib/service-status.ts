@@ -10,10 +10,10 @@ export type Capability = ServiceId | 'export' | 'payment' | 'referral' | 'admin'
 
 export const serviceStatus = {
   ovoz: 'ready',
-  video: 'trial',
+  video: 'ready',
   tg: 'disconnected',
   insta: 'disconnected',
-  export: 'disconnected',
+  export: 'ready',
   payment: 'disconnected',
   referral: 'disconnected',
   admin: 'trial',

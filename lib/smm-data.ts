@@ -25,7 +25,7 @@ export const PLANS: Plan[] = [
     price: 79000,
     limit: 50,
     limitLabel: '50 limit',
-    features: ['50 ta AI limit', 'AI Video Studiya', 'O‘zbekcha AI subtitrlar', 'Fon musiqasi kutubxonasi'],
+    features: ['50 ta AI limit', 'AI Video Studiya', 'O‘zbekcha AI subtitrlar', 'O‘z musiqangizni qo‘shish'],
   },
   {
     id: 'pro',
@@ -33,7 +33,7 @@ export const PLANS: Plan[] = [
     price: 149000,
     limit: 150,
     limitLabel: '150 limit',
-    features: ['150 ta AI limit', 'TG Avto-Admin', 'Insta Sotuvchi 24/7', 'Ko‘zoynak Jonli Rejimi'],
+    features: ['150 ta AI limit', 'TG Avto-Admin', 'Instagram javob loyihalari', 'Instagram CRM'],
     popular: true,
   },
   {
@@ -41,8 +41,8 @@ export const PLANS: Plan[] = [
     name: 'VIP Ekotizim',
     price: 299000,
     limit: 500,
-    limitLabel: '500+ limit',
-    features: ['500+ AI limit', 'Barcha xizmatlar', 'Shaxsiy menejer', 'Ustuvor eksport (HD)'],
+    limitLabel: '500 limit',
+    features: ['500 AI limit', 'Barcha xizmatlar', 'AI subtitrlar', 'Video montaj'],
   },
 ]
 
@@ -68,7 +68,7 @@ export const SERVICES: {
   {
     id: 'video',
     title: 'AI Video Studiya',
-    description: 'Videoni ko‘rish, subtitrlarni tahrirlash va ovoz namunalarini tinglash',
+    description: 'Kesish, birlashtirish, musiqa, subtitr va eksport',
     icon: '/icons/video.webp',
     features: [],
   },
@@ -82,9 +82,9 @@ export const SERVICES: {
   {
     id: 'insta',
     title: 'Insta Sotuvchi',
-    description: 'Javob namunalari va mijozlar ro‘yxatini sinash',
+    description: 'Direct va izohlar, AI javoblari va mijozlar tarixi',
     icon: '/icons/insta.webp',
-    features: ['Direct xabarlarga 24/7 javob', 'Reels izohlariga avto-javob', 'Buyurtmalarni yig‘ish'],
+    features: ['Direct xabarlar', 'Operator tasdig‘i bilan javob', 'Buyurtmalarni yig‘ish'],
   },
 ]
 

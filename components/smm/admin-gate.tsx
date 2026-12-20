@@ -1,11 +1,8 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import { Check, ImageOff, Minus, Plus, Trash2, X } from 'lucide-react'
-import { statusLabel } from '@/lib/service-status'
-import { cn } from '@/lib/utils'
-import { verifyAdminPin } from '@/app/actions'
-import { PLANS, formatSum } from '@/lib/smm-data'
+import { useState, useEffect, useTransition } from 'react'
+import { logout, manage, overview, proofImage, verifyAdminPin } from '@/app/actions'
+import { formatSum } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
 import { Modal } from './modal'
 
@@ -21,14 +18,22 @@ export function AdminGate({ onClose }: { onClose: () => void }) {
     event.preventDefault()
     setError(null)
     startTransition(async () => {
-      const result = await verifyAdminPin(pin)
-      if (result.ok) setUnlocked(true)
-      else setError(result.error ?? 'Xatolik')
+      const result = await verifyAdminPin(pin).catch(() => ({ ok: false, error: 'Baza ulanmagan' }))
+      if (result.ok) {
+        setPin('')
+        setUnlocked(true)
+      } else setError(result.error ?? 'Xatolik')
     })
   }
 
   return (
-    <Modal title={unlocked ? 'Admin panel' : 'Admin rejimi'} onClose={onClose}>
+    <Modal
+      title={unlocked ? 'Admin panel' : 'Admin rejimi'}
+      onClose={() => {
+        if (unlocked) void logout().catch(() => {})
+        onClose()
+      }}
+    >
       {unlocked ? (
         <AdminPanel />
       ) : (
@@ -51,7 +56,11 @@ export function AdminGate({ onClose }: { onClose: () => void }) {
               {error}
             </p>
           )}
-          <button type="submit" disabled={pending || pin.length < 4} className="rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={pending || pin.length < 8}
+            className="rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+          >
             {pending ? 'Tekshirilmoqda…' : 'Kirish'}
           </button>
         </form>
@@ -61,145 +70,87 @@ export function AdminGate({ onClose }: { onClose: () => void }) {
 }
 
 function AdminPanel() {
-  const { receipts, reviewReceipt, cleanupOldReceipts, oldReceiptImages, notify, adminUsers, adjustUserLimit } = useSmm()
-  const [filter, setFilter] = useState<'pending' | 'all'>('pending')
-  const pendingCount = receipts.filter((r) => r.status === 'pending').length
-  const shown = filter === 'pending' ? receipts.filter((r) => r.status === 'pending') : receipts
-
+  const [data, set] = useState<Awaited<ReturnType<typeof overview>>>(),
+    [busy, lock] = useState(false),
+    [photo, show] = useState<{ id: string; url: string }>()
+  const { notify } = useSmm()
+  useEffect(() => {
+    overview()
+      .then(set)
+      .catch(() => notify('Admin sessiyasini tekshiring'))
+  }, [notify])
+  async function act(action: Parameters<typeof manage>[0] | 'view', id: string) {
+    lock(true)
+    try {
+      if (action === 'view') {
+        const url = await proofImage(id)
+        if (url) show({ id, url })
+        else notify('Rasm tozalangan')
+      } else {
+        await manage(action, id)
+        show(undefined)
+        set(await overview())
+        notify('Saqlandi')
+      }
+    } catch {
+      notify('Amal bajarilmadi. Sessiya va holatni tekshiring.')
+    } finally {
+      lock(false)
+    }
+  }
+  if (!data) return <p>Yuklanmoqda…</p>
   return (
-    <div className="flex flex-col gap-6">
-      <p className="text-sm text-muted-foreground">{statusLabel('admin')} · Cheklar va foydalanuvchilar namunaviy. O‘zgarishlar shu seansda qoladi.</p>
-      <dl className="grid grid-cols-3 gap-2 text-center">
-        {[
-          ['Foydalanuvchi', adminUsers.length],
-          ['Kutilmoqda', pendingCount],
-          ['Eski rasm', oldReceiptImages('all')],
-        ].map(([label, value]) => (
-          <div key={label} className="flex flex-col rounded-xl bg-muted py-2">
-            <dt className="order-2 text-xs text-muted-foreground">{label}</dt>
-            <dd className="order-1 font-heading text-lg font-bold">{value}</dd>
-          </div>
-        ))}
-      </dl>
-
+    <fieldset
+      disabled={busy}
+      className="min-w-0 space-y-3 text-sm [&_button]:rounded-lg [&_button]:border [&_button]:p-2"
+    >
+      <h2 className="font-bold">Cheklar · avval kutilayotganlar</h2>
       <button
-        type="button"
-        onClick={() => notify(`${cleanupOldReceipts('all')} ta eski chek rasmi tozalandi · tarix saqlandi`)}
-        className="flex items-center justify-center gap-2 rounded-xl bg-destructive/10 py-3 text-sm font-semibold text-destructive hover:bg-destructive/15"
+        onClick={() => {
+          if (confirm('7 kundan oldin ko‘rilgan chek rasmlari o‘chirilsinmi?')) void act('clean', '')
+        }}
       >
-        <Trash2 className="size-4" aria-hidden />
-        7 kunlik eski cheklarni tozalash
+        Eski rasmlarni tozalash
       </button>
-
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold">Click / Payme cheklari</h3>
-          <div role="radiogroup" aria-label="Cheklar filtri" className="flex gap-1 rounded-lg bg-muted p-0.5 text-xs font-semibold">
-            {(['pending', 'all'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                role="radio"
-                aria-checked={filter === f}
-                onClick={() => setFilter(f)}
-                className={cn('rounded-md px-2.5 py-1', filter === f ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}
-              >
-                {f === 'pending' ? 'Kutilmoqda' : 'Barchasi'}
-              </button>
-            ))}
-          </div>
-        </div>
-        {shown.length === 0 && <p className="text-sm text-muted-foreground">Cheklar yo‘q</p>}
-        <ul className="flex flex-col gap-2">
-          {shown.map((receipt) => (
-            <li key={receipt.id} className="flex items-center gap-3 rounded-xl border p-3">
-              {receipt.imageUrl ? (
-                <a href={receipt.imageUrl} target="_blank" rel="noreferrer" className="size-10 shrink-0 overflow-hidden rounded-lg border bg-muted" aria-label="Chek rasmini ochish">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={receipt.imageUrl || '/placeholder.svg'} alt="" className="size-full object-cover" />
-                </a>
-              ) : (
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" title="Rasm o‘chirilgan, matn saqlangan">
-                  <ImageOff className="size-4" aria-hidden />
-                  <span className="sr-only">Rasm o‘chirilgan</span>
-                </span>
-              )}
-              <div className="flex flex-1 flex-col gap-0.5">
-                <span className="text-sm font-semibold">
-                  {receipt.user} · {PLANS.find((p) => p.id === receipt.planId)?.name}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {receipt.method} · {formatSum(receipt.amount)} · {new Date(receipt.createdAt).toLocaleDateString('uz-UZ')}
-                </span>
-              </div>
-              {receipt.status === 'pending' ? (
-                <div className="flex gap-1.5">
+      {data.requests.map((r) => (
+        <article className="space-y-2 rounded-xl border p-3" key={r.id}>
+          <p>
+            {r.owner.slice(0, 12)} · {r.plan} · {formatSum(r.amount)} ·{' '}
+            {STATUS_LABEL[r.state as keyof typeof STATUS_LABEL]}
+          </p>
+          <p>{new Date(r.created).toLocaleString()}</p>
+          <button onClick={() => act('view', r.id)}>Chekni ochish</button>
+          {photo?.id === r.id && (
+            <>
+              <img src={photo.url} alt="Chek" className="w-full" />
+              {r.state === 'pending' && (
+                <div className="flex justify-between">
+                  <button onClick={() => act('rejected', r.id)}>Rad etish</button>
                   <button
-                    type="button"
-                    onClick={() => reviewReceipt(receipt.id, 'approved')}
-                    aria-label={`${receipt.user} chekini tasdiqlash`}
-                    className="flex size-8 items-center justify-center rounded-lg bg-success text-primary-foreground"
+                    onClick={() => {
+                      if (confirm('Bankdagi tushumni tekshirdingizmi? Obuna faollashadi.'))
+                        void act('approved', r.id)
+                    }}
                   >
-                    <Check className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => reviewReceipt(receipt.id, 'rejected')}
-                    aria-label={`${receipt.user} chekini rad etish`}
-                    className="flex size-8 items-center justify-center rounded-lg bg-destructive text-primary-foreground"
-                  >
-                    <X className="size-4" />
+                    Tasdiqlash
                   </button>
                 </div>
-              ) : (
-                <span
-                  className={cn(
-                    'rounded-md px-2 py-0.5 text-xs font-semibold',
-                    receipt.status === 'approved' ? 'bg-success/15 text-success' : 'bg-destructive/10 text-destructive',
-                  )}
-                >
-                  {STATUS_LABEL[receipt.status]}
-                </span>
               )}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-bold">Foydalanuvchilar va AI limitlari</h3>
-        <ul className="divide-y rounded-xl border">
-          {adminUsers.map((u) => (
-            <li key={u.user} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{u.user}</span>
-                <span className="text-xs text-muted-foreground">{u.plan}</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => adjustUserLimit(u.user, -5)}
-                  aria-label={`${u.user} limitini 5 ga kamaytirish`}
-                  className="flex size-8 items-center justify-center rounded-lg border hover:bg-muted"
-                >
-                  <Minus className="size-3.5" />
-                </button>
-                <span className="w-12 text-center font-mono font-semibold" aria-live="polite">
-                  {u.limits}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => adjustUserLimit(u.user, 5)}
-                  aria-label={`${u.user} limitini 5 ga oshirish`}
-                  className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground"
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+            </>
+          )}
+        </article>
+      ))}
+      <h2 className="font-bold">Limitlar · 100 tagacha hisob</h2>
+      {data.users.map((u) => (
+        <div className="flex flex-wrap items-center justify-between" key={u.owner}>
+          <span>
+            {u.owner.slice(0, 12)} · {u.plan}
+          </span>
+          <button onClick={() => act('minus', u.owner)}>−</button>
+          {u.balance}
+          <button onClick={() => act('plus', u.owner)}>＋</button>
+        </div>
+      ))}
+    </fieldset>
   )
 }

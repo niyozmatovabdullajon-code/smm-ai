@@ -7,8 +7,9 @@ import { statusLabel } from '../lib/service-status.ts'
 test('Telegram readiness follows the selected workspace', () => {
   assert.equal(statusLabel('ovoz'), 'Tayyor')
   assert.equal(statusLabel('tg', true), 'Tayyor')
-  assert.equal(statusLabel('video'), 'Sinov')
-  for (const service of ['tg', 'insta', 'payment', 'referral', 'export']) {
+  assert.equal(statusLabel('video'), 'Tayyor')
+  assert.equal(statusLabel('export'), 'Tayyor')
+  for (const service of ['tg', 'insta', 'payment', 'referral']) {
     assert.equal(statusLabel(service), 'Ulanmagan')
   }
 })
