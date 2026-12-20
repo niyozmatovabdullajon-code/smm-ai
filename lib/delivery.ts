@@ -7,9 +7,10 @@ export async function deliver(id: string) {
   const job = await sql.begin(async (tx) => {
     const [row] = await tx`select j.payload,c.owner,c.secret,c.chat,c.brand from smm_job j
       join smm_channel c on c.id=j.channel where j.id=${id} and j.state='queued'
-      and j.due<=now() for update of j skip locked`
+      and j.due<=now() and (j.series is null or exists(select 1 from smm_series s where s.id=j.series and not s.paused and s.finished is null for update)) for update of j skip locked`
     if (!row) return
-    const [held] = await tx`update smm_wallet set held=held+1 where owner=${row.owner} and balance>held returning owner`
+    const [held] =
+      await tx`update smm_wallet set held=held+1 where owner=${row.owner} and balance>held returning owner`
     if (!held) {
       await tx`update smm_job set state='empty',payload=null where id=${id}`
       return

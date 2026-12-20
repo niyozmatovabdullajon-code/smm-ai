@@ -1,3 +1,4 @@
+import { sellerAnswer } from './ad-sales'
 import { db } from './database'
 import { answer, templates } from './seller'
 import { telegram, unseal, UserError } from './telegram'
@@ -10,13 +11,15 @@ export async function autoReply(target: Target, event: string) {
  where i.account=${target.id} and i.event=${event} and i.source in ('Direct','Telegram') and i.state='new'
  and s.enabled and s.owner=${target.owner} and s.brand=${target.brand}`
   if (!row) return
-  const reply = answer(row.body, templates.parse(row.replies))
+  let reply = answer(row.body, templates.parse(row.replies))
   const claim =
     await sql`update smm_inbox set state='sending',reply=${reply} where account=${target.id} and event=${event} and state='new' returning event`
   if (!claim.length) return
   let state = 'unknown'
   try {
     if (target.id.startsWith('tg:')) {
+      reply = await sellerAnswer(target, row.person, row.body, reply).catch(() => reply)
+      await sql`update smm_inbox set reply=${reply} where account=${target.id} and event=${event}`
       const token = unseal(row.bot_secret, target.id)
       const sent = await telegram(token, 'sendMessage', { chat_id: row.person, text: reply })
       if (Number.isSafeInteger(sent.message_id) && sent.message_id > 0) state = 'sent'

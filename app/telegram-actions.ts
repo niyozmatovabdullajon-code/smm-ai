@@ -51,7 +51,7 @@ export async function telegramPanel(
     const jobs = await sql<
       Job[]
     >`select j.id,j.channel,j.title,j.state,j.due,j.message_id from smm_job j join smm_channel c on c.id=j.channel
-      where c.owner=${owner} and c.brand=${brand} order by (j.state='queued') desc, j.due desc limit 100`
+      where c.owner=${owner} and c.brand=${brand} and j.series is null order by (j.state='queued') desc, j.due desc limit 100`
     const passes = await sql<Pass[]>`select p.channel,p.person,p.plan,p.price,p.expires,p.approved,
       (p.expires is null or p.expires>now()) active,case when p.until_at>now() and not p.approved then link end as link
       from smm_pass p join smm_channel c on c.id=p.channel where c.owner=${owner} and c.brand=${brand} order by person`
@@ -95,7 +95,7 @@ async function mutate(owner: string, brand: number, form: FormData) {
   if (!c) throw new UserError('Kanal topilmadi.')
   if (action === 'cancel') {
     const removed =
-      await sql`delete from smm_job where channel=${id} and id=${z.uuid().parse(form.get('job'))} and state='queued'`
+      await sql`delete from smm_job where channel=${id} and id=${z.uuid().parse(form.get('job'))} and state='queued' and series is null`
     if (!removed.count) throw new UserError('Post allaqachon navbatdan chiqqan.')
     return 'Bekor qilindi'
   }

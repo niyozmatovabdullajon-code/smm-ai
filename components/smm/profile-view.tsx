@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Gift, Moon, Palette, ShieldCheck, Wallet, ArrowUpRight, Zap, Layers } from 'lucide-react'
+import { Gift, Moon, Send, Palette, ShieldCheck, Wallet, ArrowUpRight, Zap, Layers } from 'lucide-react'
 import { statusLabel } from '@/lib/service-status'
 import { PLANS } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
@@ -97,6 +97,7 @@ export function ProfileView() {
           </button>
         ))}
       </div>
+      <button className="cab-btn w-full" onClick={()=>setView('tg')}><Send className="text-primary"/>Telegram kanalini ulash va boshqarish<ArrowUpRight/></button>
       <div hidden={tab !== 0}>
         <BrandProfile />
       </div>
