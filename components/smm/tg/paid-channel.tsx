@@ -15,12 +15,12 @@ export function PaidChannel({
   const { notify } = useSmm()
   if (!channel.seller)
     return (
-      <Panel title="Telegram sotuvchisi">
+      <Panel title="Yopiq kanal obunalari">
         <p className="text-sm">Yopiq kanalni taklif huquqiga ega bot bilan ulang.</p>
       </Panel>
     )
   return (
-    <Panel title="Telegram sotuvchisi">
+    <Panel title="Yopiq kanal obunalari">
       <form
         className="grid gap-2 text-sm"
         onSubmit={(e) => {
