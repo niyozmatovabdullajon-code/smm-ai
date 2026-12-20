@@ -58,7 +58,7 @@ function TodayPlan() {
 }
 
 export function Dashboard() {
-  const { projects, openDraft, openService, setView } = useSmm()
+  const { telegramConnected, projects, openDraft, openService, setView } = useSmm()
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -91,7 +91,7 @@ export function Dashboard() {
                 <ArrowUpRight className="text-muted-foreground group-hover:text-primary" size={17} />
               </span>
               <span className="text-sm font-semibold">{service.title}</span>
-              <span className="mt-auto rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">{statusLabel(service.id)}</span>
+              <span className="mt-auto rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">{statusLabel(service.id, telegramConnected)}</span>
             </button>
           ))}
         </div>

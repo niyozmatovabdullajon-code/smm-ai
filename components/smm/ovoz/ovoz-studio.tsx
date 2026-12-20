@@ -1,5 +1,6 @@
 'use client'
 
+import { Speech } from './speech'
 import { QuickEditor } from './quick-editor'
 
 import { Loader2, Sparkles } from 'lucide-react'
@@ -54,6 +55,7 @@ export function OvozStudio() {
           placeholder="Masalan: Ertadan boshlab yangi ingliz tili guruhimiz ochiladi, birinchi dars bepul…"
           className={inputClass + ' resize-y leading-relaxed'}
         />
+        <Speech text={transcript} />
         <button
           type="button"
           onClick={generate}

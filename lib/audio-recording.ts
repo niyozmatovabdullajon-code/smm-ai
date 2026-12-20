@@ -39,7 +39,7 @@ export function startRecording(handlers: Handlers) {
   async function begin() {
     try {
       if (cancelled) return
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true } })
       // The permission prompt may resolve after navigation.
       if (cancelled) return release()
       const chunks: Blob[] = []

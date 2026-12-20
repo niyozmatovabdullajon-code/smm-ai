@@ -1,93 +1,126 @@
-'use client'
+import type { Dashboard } from '@/app/telegram-actions'
+import type { Channel, Controls } from './tg-admin'
+import { Panel, copyText, inputClass } from '../ui'
+import { useSmm } from '@/lib/smm-store'
 
-import { useState } from 'react'
-import { Crown } from 'lucide-react'
-import { statusLabel } from '@/lib/service-status'
-import { formatSum } from '@/lib/smm-data'
-import { Field, Panel, inputClass } from '../ui'
-import { Switch } from '../profile-view'
+const plans: Record<string, string> = { month: '1 oy', quarter: '3 oy', forever: 'Cheksiz' }
+const button = 'rounded-xl border px-3 py-2 text-sm font-semibold text-primary disabled:opacity-50'
 
-export function PaidChannel() {
-  const [enabled, setEnabled] = useState(true)
-  const [price, setPrice] = useState(49000)
-  const [period, setPeriod] = useState<'30' | '90'>('30')
-  const [autoInvite, setAutoInvite] = useState(true)
-  const [autoKick, setAutoKick] = useState(true)
-
-  const members = 214
-
+export function PaidChannel({
+  channel,
+  passes,
+  busy,
+  submit,
+}: Controls & { channel: Channel; passes: Dashboard['passes'] }) {
+  const { notify } = useSmm()
+  if (!channel.seller)
+    return (
+      <Panel title="Telegram sotuvchisi">
+        <p className="text-sm">Yopiq kanalni taklif huquqiga ega bot bilan ulang.</p>
+      </Panel>
+    )
   return (
-    <Panel
-      title="Yopiq kanal · Pullik obuna"
-      action={
-        <span className="flex items-center gap-1 rounded-full bg-cta/15 px-2 py-0.5 text-xs font-bold text-cta">
-          <Crown className="size-3" aria-hidden />
-          VIP
-        </span>
-      }
-    >
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted p-3 text-center">
-        <div className="flex flex-col">
-          <span className="font-heading text-lg font-bold">{members}</span>
-          <span className="text-xs text-muted-foreground">namunaviy obunachi</span>
-        </div>
-        <div className="flex flex-col">
-          <span className="font-heading text-lg font-bold">{formatSum(members * price).replace(' so‘m', '')}</span>
-          <span className="text-xs text-muted-foreground">so‘m / {period} kun</span>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <span id="vip-on" className="text-sm font-semibold">
-          Pullik kirishni yoqish
-        </span>
-        <Switch checked={enabled} onChange={() => setEnabled((v) => !v)} labelledBy="vip-on" />
-      </div>
-
-      <fieldset disabled={!enabled} className="flex flex-col gap-3 disabled:opacity-50">
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Narx (so‘m)" htmlFor="vip-price">
+    <Panel title="Telegram sotuvchisi">
+      <form
+        className="grid gap-2 text-sm"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          form.set('action', 'prices')
+          void submit(form)
+        }}
+      >
+        {Object.entries(plans).map(([key, label]) => (
+          <label key={key}>
+            {label} · so‘m
             <input
-              id="vip-price"
-              type="number"
-              min={1000}
-              step={1000}
-              value={price}
-              onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
               className={inputClass}
+              type="number"
+              min={1}
+              max={10000000000}
+              required
+              name={key}
+              defaultValue={channel.prices?.[key]}
             />
-          </Field>
-          <Field label="Muddat" htmlFor="vip-period">
-            <select id="vip-period" value={period} onChange={(e) => setPeriod(e.target.value as '30' | '90')} className={inputClass}>
-              <option value="30">30 kun</option>
-              <option value="90">90 kun</option>
-            </select>
-          </Field>
+          </label>
+        ))}
+        <button className={button} disabled={busy}>
+          Narxlarni saqlash
+        </button>
+      </form>
+      {channel.prices && (
+        <form
+          className="grid gap-2 border-t pt-4 text-sm"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            const el = e.currentTarget
+            const form = new FormData(el)
+            form.set('action', 'invite')
+            if (await submit(form)) el.reset()
+          }}
+        >
+          <input
+            required
+            className={inputClass}
+            inputMode="numeric"
+            name="person"
+            aria-label="Telegram ID"
+            placeholder="Mijozning raqamli Telegram ID’si"
+          />
+          <select className={inputClass} name="plan" aria-label="Obuna tarifi">
+            {Object.entries(plans).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label} · {channel.prices?.[key].toLocaleString()} so‘m
+              </option>
+            ))}
+          </select>
+          <label>
+            <input required type="checkbox" name="paid" /> To‘lovni qo‘lda tekshirdim
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Muddat hozirdan boshlanadi. Taklif 24 soat amal qiladi. Mijoz so‘rov yuborgach, uni shu yerda tasdiqlang.
+            Muddati tugaganlarni kanaldan qo‘lda chiqaring.
+          </p>
+          <button disabled={busy} className={button}>
+            Bir martalik taklif yaratish
+          </button>
+        </form>
+      )}
+      <h3 className="font-semibold">Obunachilar · {passes.length}</h3>
+      {passes.map((p) => (
+        <div key={p.person} className="grid gap-2 rounded-xl border p-3 text-sm">
+          <strong>
+            {p.person} · {plans[p.plan]} · {p.price} so‘m
+          </strong>
+          <p>
+            {!p.active ? 'Muddati tugagan' : p.approved ? 'Faol' : p.link ? 'So‘rov kutilmoqda' : 'Taklif eskirgan'}
+            {p.expires && ' · ' + new Date(p.expires).toLocaleString('en-GB', { timeZone: 'Asia/Tashkent' })}
+          </p>
+          {p.link && (
+            <>
+              <input className={inputClass} readOnly value={p.link} aria-label="Taklif havolasi" />
+              <button
+                className={button}
+                onClick={async () => notify((await copyText(p.link!)) ? 'Nusxalandi' : 'Nusxalab bo‘lmadi')}
+              >
+                Nusxalash
+              </button>
+              <button
+                disabled={busy}
+                className={button}
+                onClick={() => {
+                  const form = new FormData()
+                  form.set('action', 'approve')
+                  form.set('person', p.person)
+                  void submit(form)
+                }}
+              >
+                Kirishni tasdiqlash
+              </button>
+            </>
+          )}
         </div>
-
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex flex-col">
-            <span id="vip-invite" className="text-sm font-semibold">
-              Avtomatik taklif havolasi
-            </span>
-            <span className="text-xs text-muted-foreground">Bir martalik havola namunasi</span>
-          </div>
-          <Switch checked={autoInvite} onChange={() => setAutoInvite((v) => !v)} labelledBy="vip-invite" />
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex flex-col">
-            <span id="vip-kick" className="text-sm font-semibold">
-              Muddat tugaganda chiqarish
-            </span>
-            <span className="text-xs text-muted-foreground">Eslatma namunasi</span>
-          </div>
-          <Switch checked={autoKick} onChange={() => setAutoKick((v) => !v)} labelledBy="vip-kick" />
-        </div>
-
-        <p className="text-xs text-muted-foreground">
-          {statusLabel('payment')} · Narx va muddatni sinab ko‘ring. To‘lovlar olinmaydi va taklif havolasi yaratilmaydi.
-        </p>
-      </fieldset>
+      ))}
     </Panel>
   )
 }

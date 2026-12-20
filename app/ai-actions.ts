@@ -1,9 +1,10 @@
 'use server'
 
+import { chargeAi } from '@/lib/database'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 
-const MODEL = 'google/gemini-3.5-flash'
+const MODEL = process.env.AI_MODEL || 'google/gemini-3.5-flash'
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 
 const brandSchema = z
@@ -27,7 +28,8 @@ const brandContext = (brand: Brand) =>
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 
 const fail = (error: unknown): { ok: false; error: string } => {
-  console.error('[v0] AI action failed:', error)
+  if (error instanceof Error && error.message === 'No balance') return { ok: false, error: 'Bo‘sh limit qolmadi. Telegram navbatini ham tekshiring.' }
+  console.error('AI request failed', error instanceof Error ? error.name : 'Unknown')
   return { ok: false, error: 'AI hozircha javob bermadi. Birozdan so‘ng qayta urinib ko‘ring.' }
 }
 
@@ -44,12 +46,13 @@ export async function transcribeAudio(formData: FormData): Promise<Result<string
         {
           role: 'user',
           content: [
-            { type: 'text', text: "Ushbu audioni o'zbek tilida (lotin yozuvida) so'zma-so'z matnga o'giring. Faqat matnni qaytaring." },
+            { type: 'text', text: "Ushbu audioni o'zbek tilida (lotin yozuvida) so'zma-so'z matnga o'giring. So‘z qo‘shmang. Nutq bo‘lmasa [SILENCE] qaytaring. Faqat transkripsiyani yozing." },
             { type: 'file', mediaType: file.type.split(';')[0], data: new Uint8Array(await file.arrayBuffer()) },
           ],
         },
       ],
     })
+    if (!text.trim() || text.trim() === '[SILENCE]') return { ok: false, error: 'Nutq aniqlanmadi.' }
     return { ok: true, data: text.trim() }
   } catch (error) {
     return fail(error)
@@ -66,7 +69,7 @@ const contentSchema = z.object({
   telegram: z.string().describe('Telegram kanal uchun tuzilgan post: sarlavha, emojilar, qisqa paragraflar, ro‘yxat'),
   reels: z.object({
     hook: z.string().describe('Birinchi 1 soniyada e’tiborni tortuvchi jumla'),
-    caption: z.string().describe('Reels uchun qisqa tavsif'),
+    caption: z.string().describe('Reels uchun 15-30 soniyalik ssenariy, vaqt, kadrlar, diktor matni va yakuniy chaqiriq'),
     hashtags: z.array(z.string()).describe('8-12 ta o‘zbekcha va mahalliy heshteglar, # bilan'),
   }),
   sales: z.string().describe('AIDA formulasidagi sotuv posti: Diqqat, Qiziqish, Istak, Harakat (CTA) bilan'),
@@ -82,7 +85,7 @@ const VOICE_TONE = {
 
 export async function generateContent(input: z.input<typeof contentInput>): Promise<Result<GeneratedContent>> {
   const parsed = contentInput.safeParse(input)
-  if (!parsed.success) return { ok: false, error: 'Matn kamida 10 ta belgidan iborat bo‘lsin.' }
+  if (!parsed.success) return { ok: false, error: 'Matn 10 dan 4000 belgigacha bo‘lsin.' }
   const { transcript, voice, brand } = parsed.data
 
   try {
@@ -92,6 +95,10 @@ export async function generateContent(input: z.input<typeof contentInput>): Prom
       system: `Siz O'zbekistondagi tajribali SMM mutaxassisisiz. Barcha matnlarni o'zbek tilida, lotin yozuvida, ${VOICE_TONE[voice]} yozing. ${brandContext(brand)}`,
       prompt: `Quyidagi ovozli xabar matnidan 3 xil kontent tayyorlang (Telegram posti, Instagram Reels, AIDA sotuv posti):\n\n"""${transcript}"""`,
     })
+    if (!output.telegram.trim() || !output.sales.trim() || !output.reels.caption.trim() || !output.reels.hook.trim()) {
+      return { ok: false, error: 'AI barcha formatlarni tugatmadi. Qayta urinib ko‘ring.' }
+    }
+    await chargeAi()
     return { ok: true, data: output }
   } catch (error) {
     return fail(error)
@@ -129,6 +136,7 @@ export async function generateTrends(input: z.input<typeof trendInput>): Promise
       system: `Siz O'zbekiston auditoriyasi uchun viral qisqa videolar ssenaristisiz. O'zbek tilida, lotin yozuvida yozing. ${brandContext(brand)}`,
       prompt: `${NICHE_LABEL[niche]} uchun 3 ta viral 15 soniyalik video ssenariysi tuzing. Hozirgi o'zbek trendlarini hisobga oling.`,
     })
+    await chargeAi()
     return { ok: true, data: output.ideas }
   } catch (error) {
     return fail(error)
@@ -163,6 +171,7 @@ export async function generateQuizVideo(input: z.input<typeof quizInput>): Promi
       system: "Siz o'qituvchilar uchun 15 soniyalik viktorina videolari ssenaristisiz. O'zbek tilida, lotin yozuvida yozing.",
       prompt: `Savol: ${question}\n${options.map((o, i) => `${letters[i]}) ${o}`).join('\n')}\nTo'g'ri javob: ${letters[correct]}`,
     })
+    await chargeAi()
     return { ok: true, data: output }
   } catch (error) {
     return fail(error)

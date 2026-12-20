@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { wallet } from '@/app/telegram-actions'
 import type { Result } from '@/app/ai-actions'
 import { createAiRunner, type AiTask } from './limited-ai'
 import { editDraft, emptyDraft, type DraftEdit, type PostDraft } from './post-drafts'
@@ -39,6 +40,8 @@ type PlanItem = { id: string; title: string; done: boolean; date: string }
 type Workspace = { brand: Brand; drafts: PostDraft[]; draftId: string; tasks: PlanItem[] }
 
 type Store = {
+  telegramConnected: boolean
+  syncTelegram: (balance: number, connected: boolean) => void
   brands: Brand[]
   brandIndex: number
   switchBrand: (index: number) => void
@@ -101,6 +104,22 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
   const [dark, setDark] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const [brandIndex, switchBrand] = useState(0)
+  const [connected, setConnected] = useState<number | null>(null)
+  const syncTelegram = useCallback((balance: number, active: boolean) => {
+    setLimits(balance)
+    setConnected(active ? brandIndex : null)
+  }, [brandIndex])
+  useEffect(() => {
+    let live = true
+    const refresh = async () => {
+      const state = await wallet(brandIndex).catch(() => null)
+      if (live && state) syncTelegram(state.balance, state.connected)
+    }
+    if (view === 'tg') return
+    void refresh()
+    const timer = setInterval(() => { if (!document.hidden) void refresh() }, 60000)
+    return () => { live = false; clearInterval(timer) }
+  }, [brandIndex, syncTelegram, view])
   const [workspaces, setWorkspaces] = useState<Workspace[]>(() => [
     {
       audience: 'Abituriyentlar va talabalar',
@@ -218,6 +237,8 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       cleanupOldReceipts,
       oldReceiptImages,
       brand,
+      telegramConnected: connected === brandIndex,
+      syncTelegram,
       brands: workspaces.map((w) => w.brand),
       brandIndex,
       switchBrand,
@@ -236,7 +257,7 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       notify,
     }),
     [
-      workspaces, brandIndex, tasks, updateWorkspace, view, activeService, openService, limits, planId, pendingTask, runAi, receipts, reviewReceipt,
+      connected, syncTelegram, workspaces, brandIndex, tasks, updateWorkspace, view, activeService, openService, limits, planId, pendingTask, runAi, receipts, reviewReceipt,
       cleanupOldReceipts, oldReceiptImages, brand, adminUsers, adjustUserLimit, projects, draft,
       updateDraft, openDraft, dark, toast, notify,
     ],

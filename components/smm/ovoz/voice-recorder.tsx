@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Mic, Square, Upload } from 'lucide-react'
+import { cleanVoice } from '@/lib/voice-clean'
 import { startRecording } from '@/lib/audio-recording'
 import { cn } from '@/lib/utils'
 import { transcribeAudio } from '@/app/ai-actions'
@@ -34,17 +35,19 @@ export function VoiceRecorder({ onTranscript, onError }: { onTranscript: (text: 
     }
   }, [])
 
-  const send = async (blob: Blob, name: string) => {
+  const send = async (blob: Blob) => {
     setPhase('transcribing')
     try {
       const form = new FormData()
-      form.append('audio', new File([blob], name, { type: blob.type || 'audio/webm' }))
+      const clean = await cleanVoice(blob)
+      if (!mounted.current) return
+      form.append('audio', clean, 'ovoz.wav')
       const result = await transcribeAudio(form)
       if (!mounted.current) return
       if (result.ok) onTranscript(result.data)
       else onError(result.error)
-    } catch {
-      if (mounted.current) onError('Audio matnga o‘girilmadi. Qayta urinib ko‘ring.')
+    } catch (error) {
+      if (mounted.current) onError(error instanceof RangeError ? error.message : 'Audio matnga o‘girilmadi. Qayta urinib ko‘ring.')
     } finally {
       if (mounted.current) setPhase('idle')
     }
@@ -64,7 +67,7 @@ export function VoiceRecorder({ onTranscript, onError }: { onTranscript: (text: 
       onTick: setSeconds,
       onAudio: (blob) => {
         recordingRef.current = null
-        void send(blob, 'ovoz.webm')
+        void send(blob)
       },
       onError: (message) => {
         recordingRef.current = null
@@ -98,7 +101,7 @@ export function VoiceRecorder({ onTranscript, onError }: { onTranscript: (text: 
 
       <div className="flex flex-col items-center gap-1" aria-live="polite">
         <span className="font-mono text-sm font-semibold">{recording ? formatTime(seconds) : phase === 'starting' ? 'Mikrofon kutilmoqda…' : busy ? 'AI matnga o‘girmoqda…' : 'Bosing va gapiring'}</span>
-        <span className="text-xs text-muted-foreground">Maksimal 3 daqiqa · o‘zbek tilida</span>
+        <span className="text-xs text-muted-foreground">3 daqiqa · 16 MB · shovqinni kamaytirish</span>
       </div>
 
       {recording && <Waveform seed={5} count={32} active className="h-8 w-full max-w-xs" />}
@@ -112,7 +115,7 @@ export function VoiceRecorder({ onTranscript, onError }: { onTranscript: (text: 
         aria-label="Audio fayl yuklash"
         onChange={(e) => {
           const file = e.target.files?.[0]
-          if (file) send(file, file.name)
+          if (file) send(file)
           e.target.value = ''
         }}
       />
