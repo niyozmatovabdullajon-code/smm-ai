@@ -1,5 +1,6 @@
 'use client'
 
+import {SellerPanel} from '../seller-panel'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { telegramPanel, type Dashboard } from '@/app/telegram-actions'
 import { useSmm } from '@/lib/smm-store'
@@ -65,12 +66,13 @@ export function TgAdmin() {
   }
   return (
     <div className="space-y-5">
-      <ToolHeader title="Telegram studiyasi" subtitle="Kanal yurituvchisi va yopiq kanal obunalari" />
+      <ToolHeader title="Telegram studiyasi" subtitle="Bot javoblari, kanal postlari va obunalar" />
       {error && (
         <p role="alert" className="rounded-xl border p-3 text-sm text-destructive">
           {error}
         </p>
       )}
+      <SellerPanel platform="telegram" channel={channel?.id} />
       <ChannelList busy={busy} submit={submit} channels={data?.channels ?? []} selected={channel?.id} select={select} />
       <button className="text-sm font-semibold text-primary" disabled={busy} onClick={() => load()}>
         {busy ? 'Kuting…' : 'Holatni yangilash'}

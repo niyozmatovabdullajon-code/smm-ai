@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import {SellerPanel} from '../seller-panel'
 import { inbox, respond } from '@/app/instagram-actions'
 import { useSmm } from '@/lib/smm-store'
 
@@ -45,6 +46,7 @@ function Inbox() {
   return (
     <section className="space-y-4 text-sm">
       <h1 className="text-2xl font-bold">Instagram · Mijozlar</h1>
+      <SellerPanel platform="instagram" />
       <p>
         {brand.name} ·{' '}
         {error
