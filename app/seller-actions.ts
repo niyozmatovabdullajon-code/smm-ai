@@ -136,7 +136,7 @@ export async function configureSeller(
       await telegram(token, 'setWebhook', {
         url,
         secret_token: key,
-        allowed_updates: ['message'],
+        allowed_updates: ['message','callback_query','chat_member'],
         drop_pending_updates: false,
       })
     })
