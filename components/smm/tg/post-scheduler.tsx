@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { CalendarClock, Check, Clapperboard, Loader2, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useSmm } from '@/lib/smm-store'
+import { usePanelAi, useSmm } from '@/lib/smm-store'
 import { generateQuizVideo, type QuizVideo } from '@/app/ai-actions'
 import { Field, Panel, Segmented, inputClass } from '../ui'
 import type { Channel } from './channel-list'
@@ -29,7 +29,7 @@ const defaultTime = () => {
 }
 
 export function PostScheduler({ channels }: { channels: Channel[] }) {
-  const { consumeLimit, addBonus, notify, setView } = useSmm()
+  const { notify } = useSmm()
   const [kind, setKind] = useState<Kind>('quiz')
   const [channel, setChannel] = useState(channels[0]?.id ?? '')
   const [at, setAt] = useState(defaultTime)
@@ -41,7 +41,7 @@ export function PostScheduler({ channels }: { channels: Channel[] }) {
     { id: 'q1', kind: 'text', channel: 'Ilm Nuri | Ingliz tili', at: 'Bugun, 18:00', title: 'Kunlik 5 ta yangi so‘z' },
   ])
   const [video, setVideo] = useState<QuizVideo | null>(null)
-  const [pending, startTransition] = useTransition()
+  const { run: generate, pending, busy } = usePanelAi('quiz')
 
   const channelName = channels.find((c) => c.id === channel)?.name ?? ''
   const quizValid = question.trim().length >= 5 && options.every((o) => o.trim())
@@ -61,23 +61,12 @@ export function PostScheduler({ channels }: { channels: Channel[] }) {
       },
     ])
     setText('')
-    notify('Rejalashtirildi')
+    notify('Namuna navbatiga qo‘shildi. Kanalga yuborilmaydi.')
   }
 
   const makeVideo = () => {
     if (!quizValid) return notify('Savol va 4 ta variantni to‘ldiring')
-    if (!consumeLimit()) {
-      notify('Limit tugadi · hisobni to‘ldiring')
-      return setView('pricing')
-    }
-    startTransition(async () => {
-      const result = await generateQuizVideo({ question, options, correct })
-      if (result.ok) setVideo(result.data)
-      else {
-        addBonus(1)
-        notify(result.error)
-      }
-    })
+    return generate(() => generateQuizVideo({ question, options, correct }), setVideo)
   }
 
   return (
@@ -132,7 +121,7 @@ export function PostScheduler({ channels }: { channels: Channel[] }) {
               ))}
             </fieldset>
           ) : (
-            <Field label={kind === 'voice' ? 'Ovozli post uchun matn (AI diktor o‘qiydi)' : 'Post matni'} htmlFor="sch-text">
+            <Field label={kind === 'voice' ? 'Ovozli post uchun matn' : 'Post matni'} htmlFor="sch-text">
               <textarea id="sch-text" value={text} onChange={(e) => setText(e.target.value)} rows={4} className={inputClass + ' resize-y leading-relaxed'} />
             </Field>
           )}
@@ -146,11 +135,11 @@ export function PostScheduler({ channels }: { channels: Channel[] }) {
               <button
                 type="button"
                 onClick={makeVideo}
-                disabled={pending}
+                disabled={busy}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-cta py-3 text-sm font-semibold text-cta-foreground disabled:opacity-60"
               >
                 {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Clapperboard className="size-4" aria-hidden />}
-                15s Viktorina Videosi
+                15 soniyalik test ssenariysi · 1 limit
               </button>
             )}
           </div>
@@ -174,7 +163,7 @@ export function PostScheduler({ channels }: { channels: Channel[] }) {
         )}
       </Panel>
 
-      <Panel title="Navbatdagi postlar">
+      <Panel title="Namunaviy navbat">
         {queue.length === 0 ? (
           <p className="text-sm text-muted-foreground">Rejalashtirilgan post yo‘q</p>
         ) : (

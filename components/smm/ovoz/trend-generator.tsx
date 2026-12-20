@@ -1,31 +1,20 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { Copy, Loader2, Sparkles } from 'lucide-react'
 import { NICHES, type NicheId } from '@/lib/smm-data'
-import { useSmm } from '@/lib/smm-store'
+import { usePanelAi, useSmm } from '@/lib/smm-store'
 import { generateTrends, type TrendIdea } from '@/app/ai-actions'
 import { Panel, Segmented, copyText } from '../ui'
 
 export function TrendGenerator() {
-  const { brand, consumeLimit, addBonus, notify, setView } = useSmm()
+  const { brand, notify } = useSmm()
   const [niche, setNiche] = useState<NicheId>('oquv')
   const [ideas, setIdeas] = useState<TrendIdea[]>([])
-  const [pending, startTransition] = useTransition()
+  const { run: generate, pending, busy } = usePanelAi('trend')
 
   const run = () => {
-    if (!consumeLimit()) {
-      notify('Limit tugadi · hisobni to‘ldiring')
-      return setView('pricing')
-    }
-    startTransition(async () => {
-      const result = await generateTrends({ niche, brand })
-      if (result.ok) setIdeas(result.data)
-      else {
-        addBonus(1)
-        notify(result.error)
-      }
-    })
+    return generate(() => generateTrends({ niche, brand }), setIdeas)
   }
 
   const copy = async (idea: TrendIdea) => {
@@ -39,7 +28,7 @@ export function TrendGenerator() {
       <button
         type="button"
         onClick={run}
-        disabled={pending}
+        disabled={busy}
         className="flex items-center justify-center gap-2 rounded-xl bg-cta py-3 text-sm font-semibold text-cta-foreground disabled:opacity-60"
       >
         {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}

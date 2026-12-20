@@ -17,7 +17,7 @@ export const PLANS: Plan[] = [
     price: 0,
     limit: 3,
     limitLabel: '3 ta bonus',
-    features: ['3 ta bepul AI limit', 'Do‘st taklif qilsangiz +3 bonus', 'Ovozdan Post xizmati'],
+    features: ['3 ta bepul AI limit', 'Post matnini tahrirlash va nusxalash', 'Ovozdan Post xizmati'],
   },
   {
     id: 'bloger',
@@ -56,36 +56,34 @@ export const SERVICES: {
   title: string
   description: string
   icon: string
-  badge?: string
   features: string[]
 }[] = [
   {
     id: 'ovoz',
     title: 'Ovozdan Post',
     description: 'Ovozli xabarni Telegram va Instagram postga aylantirish',
-    icon: '/icons/ovoz.png',
+    icon: '/icons/ovoz.webp',
     features: ['Ovozli xabarni matnga o‘girish', 'Telegram va Instagram formatida post', 'Avtomatik heshteglar va sarlavha'],
   },
   {
     id: 'video',
     title: 'AI Video Studiya',
-    description: 'Subtitrlar, kesish, Intro/Outro, diktor ovozi va fon musiqasi',
-    icon: '/icons/video.png',
-    badge: 'YANGI',
+    description: 'Videoni ko‘rish, subtitrlarni tahrirlash va ovoz namunalarini tinglash',
+    icon: '/icons/video.webp',
     features: [],
   },
   {
     id: 'tg',
     title: 'TG Avto-Admin',
-    description: 'Kanallarga avtomatik postlar, testlar va pullik obunalar',
-    icon: '/icons/bot.png',
+    description: 'Post va testlarni namunaviy kanalda rejalash',
+    icon: '/icons/bot.webp',
     features: ['Rejalashtirilgan avtomatik postlar', 'Viktorina va testlar', 'Pullik obuna boshqaruvi'],
   },
   {
     id: 'insta',
     title: 'Insta Sotuvchi',
-    description: 'Direct va Reels izohlariga 24/7 AI avto-javob',
-    icon: '/icons/insta.png',
+    description: 'Javob namunalari va mijozlar ro‘yxatini sinash',
+    icon: '/icons/insta.webp',
     features: ['Direct xabarlarga 24/7 javob', 'Reels izohlariga avto-javob', 'Buyurtmalarni yig‘ish'],
   },
 ]

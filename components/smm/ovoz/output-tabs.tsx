@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
-import { Copy, Send } from 'lucide-react'
+import { Copy } from 'lucide-react'
+import { statusLabel } from '@/lib/service-status'
 import type { GeneratedContent } from '@/app/ai-actions'
 import { Panel, Segmented, copyText, inputClass } from '../ui'
 
-type Tab = 'telegram' | 'reels' | 'sales'
+type Tab = keyof GeneratedContent
 
 const TABS = [
   { id: 'telegram', label: 'Telegram Post' },
@@ -22,20 +22,20 @@ const asText = (content: GeneratedContent, tab: Tab) =>
 
 export function OutputTabs({
   content,
+  tab,
+  onTabChange,
   onChange,
-  onSend,
   onCopied,
 }: {
   content: GeneratedContent
+  tab: Tab
+  onTabChange: (tab: Tab) => void
   onChange: (content: GeneratedContent) => void
-  onSend: (text: string) => void
   onCopied: (ok: boolean) => void
 }) {
-  const [tab, setTab] = useState<Tab>('telegram')
-
   return (
     <Panel title="AI natijalari · 3 tasi birdan">
-      <Segmented options={TABS} value={tab} onChange={setTab} label="Natija turi" />
+      <Segmented options={TABS} value={tab} onChange={onTabChange} label="Natija turi" />
 
       {tab === 'telegram' && (
         <textarea
@@ -96,24 +96,17 @@ export function OutputTabs({
         />
       )}
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => onSend(asText(content, tab))}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground"
-        >
-          <Send className="size-4" aria-hidden />
-          Telegram kanalga yuborish
-        </button>
-        <button
-          type="button"
-          onClick={async () => onCopied(await copyText(asText(content, tab)))}
-          className="flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold hover:bg-muted"
-        >
-          <Copy className="size-4" aria-hidden />
-          Nusxalash
-        </button>
-      </div>
+      <p className="text-xs text-muted-foreground">
+        Telegram · {statusLabel('tg')}. Matnni nusxalab, kanalingizga joylang.
+      </p>
+      <button
+        type="button"
+        onClick={async () => onCopied(await copyText(asText(content, tab)))}
+        className="flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"
+      >
+        <Copy className="size-4" aria-hidden />
+        Nusxalash
+      </button>
     </Panel>
   )
 }

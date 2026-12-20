@@ -2,11 +2,12 @@
 
 import Image from 'next/image'
 import { Check } from 'lucide-react'
+import { statusLabel } from '@/lib/service-status'
 import { SERVICES } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
 
 export function ServiceDetail() {
-  const { activeService, setView, notify } = useSmm()
+  const { activeService, setView } = useSmm()
   const service = SERVICES.find((s) => s.id === activeService)
   if (!service) return null
 
@@ -30,17 +31,9 @@ export function ServiceDetail() {
         ))}
       </ul>
       <div className="flex flex-col gap-2 rounded-2xl bg-accent p-4 text-sm text-accent-foreground">
-        <p className="font-semibold">Tez orada ishga tushadi</p>
-        <p className="leading-relaxed">Bu xizmat Pro Biznes va VIP tariflarida birinchi bo‘lib ochiladi.</p>
+        <p className="font-semibold">{statusLabel(service.id)}</p>
       </div>
       <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={() => notify('Ishga tushganda sizga xabar beramiz')}
-          className="flex-1 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground"
-        >
-          Xabar berish
-        </button>
         <button type="button" onClick={() => setView('pricing')} className="flex-1 rounded-xl border bg-card py-3 text-sm font-semibold">
           Tariflarni ko‘rish
         </button>

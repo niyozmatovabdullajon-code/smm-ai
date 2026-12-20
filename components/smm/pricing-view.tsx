@@ -2,24 +2,22 @@
 
 import { useState } from 'react'
 import { Check, ShieldCheck } from 'lucide-react'
+import { statusLabel } from '@/lib/service-status'
 import { cn } from '@/lib/utils'
-import { PLANS, formatSum, type Plan } from '@/lib/smm-data'
+import { PLANS, formatSum } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
-import { ReceiptModal } from './receipt-modal'
 import { AdminGate } from './admin-gate'
 
 export function PricingView() {
-  const { planId, receipts, notify } = useSmm()
-  const [selected, setSelected] = useState<Plan | null>(null)
+  const { planId } = useSmm()
   const [adminOpen, setAdminOpen] = useState(false)
-  const myPending = receipts.filter((r) => r.user === '@siz' && r.status === 'pending')
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold">Tariflar</h1>
-          <p className="text-sm text-muted-foreground">Click yoki Payme orqali to‘lang va chekni yuklang</p>
+          <p className="text-sm text-muted-foreground">Click va Payme · {statusLabel('payment')}. Hozircha tariflarni solishtirishingiz mumkin.</p>
         </div>
         <button
           type="button"
@@ -30,12 +28,6 @@ export function PricingView() {
           Admin
         </button>
       </div>
-
-      {myPending.length > 0 && (
-        <p role="status" className="rounded-xl bg-accent px-4 py-3 text-sm text-accent-foreground">
-          {myPending.length} ta chekingiz admin tasdig‘ini kutmoqda.
-        </p>
-      )}
 
       <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {PLANS.map((plan) => {
@@ -69,33 +61,14 @@ export function PricingView() {
                   </li>
                 ))}
               </ul>
-              {plan.price === 0 ? (
-                <button
-                  type="button"
-                  disabled={current}
-                  onClick={() => notify('Start tarifi faol')}
-                  className="rounded-xl border py-2.5 text-sm font-semibold disabled:opacity-60"
-                >
-                  {current ? 'Joriy tarif' : 'Bepul'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setSelected(plan)}
-                  className={cn(
-                    'rounded-xl py-2.5 text-sm font-semibold',
-                    plan.popular ? 'bg-cta text-cta-foreground' : 'bg-primary text-primary-foreground',
-                  )}
-                >
-                  {current ? 'Uzaytirish' : 'Sotib olish'}
-                </button>
-              )}
+              <span className="rounded-xl bg-muted px-3 py-2.5 text-center text-sm font-semibold text-muted-foreground">
+                {current ? 'Joriy tarif' : 'Tez kunda'}
+              </span>
             </li>
           )
         })}
       </ul>
 
-      {selected && <ReceiptModal plan={selected} onClose={() => setSelected(null)} />}
       {adminOpen && <AdminGate onClose={() => setAdminOpen(false)} />}
     </div>
   )

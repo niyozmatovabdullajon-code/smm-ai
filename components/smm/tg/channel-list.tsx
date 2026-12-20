@@ -17,7 +17,7 @@ export type Channel = {
 
 export function ChannelList({ channels, onToggle }: { channels: Channel[]; onToggle: (id: string) => void }) {
   return (
-    <Panel title="Ulangan kanallar" action={<span className="text-xs font-semibold text-success">{channels.filter((c) => c.autoPost).length} ta faol</span>}>
+    <Panel title="Namunaviy kanallar" action={<span className="text-xs font-semibold text-success">{channels.filter((c) => c.autoPost).length} ta faol</span>}>
       <ul className="flex flex-col gap-2">
         {channels.map((channel) => (
           <li key={channel.id} className="flex items-center gap-3 rounded-xl border bg-background p-3">

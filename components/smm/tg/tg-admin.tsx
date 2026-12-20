@@ -1,5 +1,6 @@
 'use client'
 
+import { statusLabel } from '@/lib/service-status'
 import { useState } from 'react'
 import { useSmm } from '@/lib/smm-store'
 import { ToolHeader } from '../ui'
@@ -19,7 +20,11 @@ export function TgAdmin() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5 lg:max-w-none">
-      <ToolHeader title="TG Avto-Admin & Testlar" subtitle="Kanallaringizga postlar, ABCD testlar va pullik obunani avtomatlashtiring" limits={limits} />
+      <ToolHeader
+        title="TG Avto-Admin & Testlar"
+        subtitle={`${statusLabel('tg')} · Kanallar va navbat namunaviy. Postlar yuborilmaydi. Bo‘limdan chiqsangiz, navbat tozalanadi.`}
+        limits={limits}
+      />
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
         <div className="flex flex-col gap-5">
           <ChannelList channels={channels} onToggle={(id) => setChannels((list) => list.map((c) => (c.id === id ? { ...c, autoPost: !c.autoPost } : c)))} />

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { Check, ImageOff, Minus, Plus, Trash2, X } from 'lucide-react'
+import { statusLabel } from '@/lib/service-status'
 import { cn } from '@/lib/utils'
 import { verifyAdminPin } from '@/app/actions'
 import { PLANS, formatSum } from '@/lib/smm-data'
@@ -67,6 +68,7 @@ function AdminPanel() {
 
   return (
     <div className="flex flex-col gap-6">
+      <p className="text-sm text-muted-foreground">{statusLabel('admin')} · Cheklar va foydalanuvchilar namunaviy. O‘zgarishlar shu seansda qoladi.</p>
       <dl className="grid grid-cols-3 gap-2 text-center">
         {[
           ['Foydalanuvchi', adminUsers.length],
