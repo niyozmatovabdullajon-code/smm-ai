@@ -1,16 +1,13 @@
 'use client'
 
-import { useState } from 'react'
 import { Check, ShieldCheck } from 'lucide-react'
 import { statusLabel } from '@/lib/service-status'
 import { cn } from '@/lib/utils'
 import { PLANS, formatSum } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
-import { AdminGate } from './admin-gate'
 
-export function PricingView() {
+export function PricingView({ onAdmin }: { onAdmin: () => void }) {
   const { planId } = useSmm()
-  const [adminOpen, setAdminOpen] = useState(false)
 
   return (
     <div className="flex flex-col gap-6">
@@ -21,7 +18,7 @@ export function PricingView() {
         </div>
         <button
           type="button"
-          onClick={() => setAdminOpen(true)}
+          onClick={onAdmin}
           className="flex items-center gap-1.5 rounded-lg border bg-card px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
         >
           <ShieldCheck className="size-4" aria-hidden />
@@ -68,8 +65,6 @@ export function PricingView() {
           )
         })}
       </ul>
-
-      {adminOpen && <AdminGate onClose={() => setAdminOpen(false)} />}
     </div>
   )
 }

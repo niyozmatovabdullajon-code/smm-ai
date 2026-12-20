@@ -16,7 +16,7 @@ export function BrandProfile() {
 
   const save = (event: React.FormEvent) => {
     event.preventDefault()
-    if (!PHONE.test(draft.phone.trim())) return notify('Telefon +998 XX XXX XX XX formatida bo‘lsin')
+    if (draft.phone.trim() && !PHONE.test(draft.phone.trim())) return notify('Telefon +998 XX XXX XX XX formatida bo‘lsin')
     const watermark = draft.watermark.trim().replace(/^@?/, '@')
     updateBrand({ ...draft, watermark })
     set({ watermark })
@@ -63,6 +63,9 @@ export function BrandProfile() {
         </div>
 
         <div className="grid grid-cols-2 gap-2">
+          <Field label="Auditoriya" htmlFor="b-audience">
+            <input id="b-audience" value={draft.audience} maxLength={120} onChange={(e) => set({ audience: e.target.value })} className={inputClass} />
+          </Field>
           <Field label="Watermark @username" htmlFor="b-wm">
             <input id="b-wm" value={draft.watermark} maxLength={60} onChange={(e) => set({ watermark: e.target.value })} className={inputClass} />
           </Field>

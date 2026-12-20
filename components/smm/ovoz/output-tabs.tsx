@@ -1,5 +1,7 @@
 'use client'
 
+import { QuickEditor } from './quick-editor'
+
 import { Copy } from 'lucide-react'
 import { statusLabel } from '@/lib/service-status'
 import type { GeneratedContent } from '@/app/ai-actions'
@@ -38,10 +40,10 @@ export function OutputTabs({
       <Segmented options={TABS} value={tab} onChange={onTabChange} label="Natija turi" />
 
       {tab === 'telegram' && (
-        <textarea
+        <QuickEditor
           aria-label="Telegram post matni"
           value={content.telegram}
-          onChange={(e) => onChange({ ...content, telegram: e.target.value })}
+          onValue={(text) => onChange({ ...content, telegram: text })}
           rows={10}
           className={inputClass + ' resize-y leading-relaxed'}
         />
@@ -64,10 +66,10 @@ export function OutputTabs({
             <label htmlFor="reels-caption" className="text-xs font-semibold text-muted-foreground">
               Caption
             </label>
-            <textarea
+            <QuickEditor
               id="reels-caption"
               value={content.reels.caption}
-              onChange={(e) => onChange({ ...content, reels: { ...content.reels, caption: e.target.value } })}
+              onValue={(text) => onChange({ ...content, reels: { ...content.reels, caption: text } })}
               rows={4}
               className={inputClass + ' resize-y leading-relaxed'}
             />
@@ -87,10 +89,10 @@ export function OutputTabs({
       )}
 
       {tab === 'sales' && (
-        <textarea
+        <QuickEditor
           aria-label="Sotuv posti matni"
           value={content.sales}
-          onChange={(e) => onChange({ ...content, sales: e.target.value })}
+          onValue={(text) => onChange({ ...content, sales: text })}
           rows={10}
           className={inputClass + ' resize-y leading-relaxed'}
         />

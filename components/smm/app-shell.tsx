@@ -1,5 +1,8 @@
 'use client'
 
+import dynamic from 'next/dynamic'
+import { useEffect, useState } from 'react'
+import { SideNav } from './side-nav'
 import { useSmm } from '@/lib/smm-store'
 import { AppHeader } from './app-header'
 import { BottomNav } from './bottom-nav'
@@ -8,22 +11,39 @@ import { PricingView } from './pricing-view'
 import { ProjectsView } from './projects-view'
 import { ProfileView } from './profile-view'
 import { ServiceDetail } from './service-detail'
-import { VideoStudio } from './studio/video-studio'
 import { OvozStudio } from './ovoz/ovoz-studio'
 import { TgAdmin } from './tg/tg-admin'
-import { InstaCrm } from './insta/insta-crm'
+
+const loading = () => <p role="status" className="py-12 text-center text-muted-foreground">Yuklanmoqda…</p>
+const VideoStudio = dynamic(() => import('./studio/video-studio').then((m) => m.VideoStudio), { loading })
+const InstaCrm = dynamic(() => import('./insta/insta-crm').then((m) => m.InstaCrm), { loading })
+const AdminGate = dynamic(() => import('./admin-gate').then((m) => m.AdminGate), { loading })
+
+function PricingPanel() {
+  const [adminOpen, setAdminOpen] = useState(false)
+  return (
+    <>
+      <PricingView onAdmin={() => setAdminOpen(true)} />
+      {adminOpen && <AdminGate onClose={() => setAdminOpen(false)} />}
+    </>
+  )
+}
 
 export function AppShell() {
-  const { view, toast } = useSmm()
+  const { view, toast, brandIndex } = useSmm()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [view, brandIndex])
 
   return (
-    <div className="min-h-dvh bg-background md:py-8">
-      <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background md:min-h-[calc(100dvh-4rem)] md:max-w-3xl md:rounded-3xl md:border md:shadow-sm lg:max-w-5xl">
+    <div className="min-h-dvh bg-background md:grid md:grid-cols-[216px_minmax(0,1fr)]">
+      <SideNav />
+      <div className="min-w-0">
         <AppHeader />
-        <main className="flex-1 px-4 pb-28 pt-4 md:px-8">
+        <main key={brandIndex} className="mx-auto max-w-6xl px-4 pt-6 pb-28 md:px-7 md:py-9 lg:px-12">
           {view === 'home' && <Dashboard />}
           {view === 'projects' && <ProjectsView />}
-          {view === 'pricing' && <PricingView />}
+          {view === 'pricing' && <PricingPanel />}
           {view === 'profile' && <ProfileView />}
           {view === 'video' && <VideoStudio />}
           {view === 'ovoz' && <OvozStudio />}

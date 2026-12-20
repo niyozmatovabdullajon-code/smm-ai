@@ -4,7 +4,7 @@ import { CreditCard, Folder, Home, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSmm, type View } from '@/lib/smm-store'
 
-const ITEMS: { view: View; label: string; icon: typeof Home }[] = [
+export const ITEMS: { view: View; label: string; icon: typeof Home }[] = [
   { view: 'home', label: 'Asosiy', icon: Home },
   { view: 'projects', label: 'Loyihalar', icon: Folder },
   { view: 'pricing', label: 'Tariflar', icon: CreditCard },
@@ -18,7 +18,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Asosiy navigatsiya"
-      className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-md border-t bg-card/95 backdrop-blur md:sticky md:max-w-none md:rounded-b-3xl"
+      className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full border-t bg-card/95 backdrop-blur md:hidden"
     >
       <ul className="flex items-stretch justify-around px-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-2">
         {ITEMS.map(({ view: target, label, icon: Icon }) => {
@@ -30,8 +30,8 @@ export function BottomNav() {
                 onClick={() => setView(target)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex w-full flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium transition-colors',
-                  active ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
+                  'flex w-full flex-col items-center gap-0.5 rounded-xl py-1 text-xs font-medium transition-colors',
+                  active ? 'text-accent-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 <span className={cn('flex h-7 w-12 items-center justify-center rounded-full', active && 'bg-accent')}>

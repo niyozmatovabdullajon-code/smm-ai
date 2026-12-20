@@ -19,6 +19,7 @@ export type Receipt = {
 }
 
 export type Brand = {
+  audience: string
   name: string
   logoUrl?: string
   watermark: string
@@ -34,7 +35,15 @@ export type View = 'home' | 'projects' | 'pricing' | 'profile' | 'video' | 'ovoz
 
 type Toast = { id: number; message: string }
 
+type PlanItem = { id: string; title: string; done: boolean; date: string }
+type Workspace = { brand: Brand; drafts: PostDraft[]; draftId: string; tasks: PlanItem[] }
+
 type Store = {
+  brands: Brand[]
+  brandIndex: number
+  switchBrand: (index: number) => void
+  tasks: PlanItem[]
+  updateTasks: (edit: (tasks: PlanItem[]) => PlanItem[]) => void
   view: View
   setView: (view: View) => void
   activeService: string | null
@@ -89,18 +98,29 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
   const planId: PlanId = 'start'
   const [pendingTask, setPendingTask] = useState<AiTask | null>(null)
   const [receipts, setReceipts] = useState<Receipt[]>(seedReceipts)
-  const [drafts, setDrafts] = useState<PostDraft[]>([])
-  const [draftId, setDraftId] = useState('first')
-  const draft = useMemo(() => drafts.find((item) => item.id === draftId) ?? emptyDraft(draftId), [drafts, draftId])
-  const projects = useMemo(() => drafts.filter((item) => item.transcript.trim() || item.content), [drafts])
   const [dark, setDark] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
-  const [brand, setBrand] = useState<Brand>({
-    name: 'Ilm Nuri o‘quv markazi',
-    watermark: '@ilmnuri_uz',
-    phone: '+998 90 123 45 67',
-    priceList: 'Ingliz tili (3 oy) — 450 000 so‘m\nIELTS intensiv — 790 000 so‘m\nBolalar guruhi — 350 000 so‘m',
-  })
+  const [brandIndex, switchBrand] = useState(0)
+  const [workspaces, setWorkspaces] = useState<Workspace[]>(() => [
+    {
+      audience: 'Abituriyentlar va talabalar',
+      name: 'Ilm Nuri o‘quv markazi',
+      watermark: '@ilmnuri_uz',
+      phone: '+998 90 123 45 67',
+      priceList: 'Ingliz tili (3 oy) — 450 000 so‘m\nIELTS intensiv — 790 000 so‘m\nBolalar guruhi — 350 000 so‘m',
+    },
+    {
+      name: 'Naqsh dizayn', audience: 'Uyini bezatayotgan oilalar',
+      watermark: '@naqsh', phone: '', priceList: '',
+    },
+  ].map((brand) => ({ brand, draftId: 'first', drafts: [], tasks: [] })))
+  const { brand, drafts, draftId, tasks } = workspaces[brandIndex]
+  // Capture the originating workspace so late AI responses stay with the right brand.
+  const updateWorkspace = useCallback((edit: (w: Workspace) => Workspace) => {
+    setWorkspaces((list) => list.map((w, i) => i === brandIndex ? edit(w) : w))
+  }, [brandIndex])
+  const draft = useMemo(() => drafts.find((item) => item.id === draftId) ?? emptyDraft(draftId), [drafts, draftId])
+  const projects = useMemo(() => drafts.filter((item) => item.transcript.trim() || item.content), [drafts])
   const [otherUsers, setOtherUsers] = useState<AdminUser[]>([
     { user: '@dilnoza_smm', plan: 'Start', limits: 2 },
     { user: '@aziz_ustoz', plan: 'Bloger / Ustoz', limits: 37 },
@@ -174,13 +194,14 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
 
   // Keep the original ID in the callback so late AI results cannot overwrite a different post.
   const updateDraft = useCallback((edit: DraftEdit) => {
-    setDrafts((list) => editDraft(list, draftId, edit))
-  }, [draftId])
+    updateWorkspace((w) => ({ ...w, drafts: editDraft(w.drafts, draftId, edit) }))
+  }, [draftId, updateWorkspace])
 
   const openDraft = useCallback((id?: string) => {
-    setDraftId(id ?? crypto.randomUUID())
+    const nextId = id ?? crypto.randomUUID()
+    updateWorkspace((w) => ({ ...w, draftId: nextId }))
     openService('ovoz')
-  }, [openService])
+  }, [openService, updateWorkspace])
 
   const value = useMemo<Store>(
     () => ({
@@ -197,7 +218,12 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       cleanupOldReceipts,
       oldReceiptImages,
       brand,
-      updateBrand: setBrand,
+      brands: workspaces.map((w) => w.brand),
+      brandIndex,
+      switchBrand,
+      tasks,
+      updateTasks: (edit) => updateWorkspace((w) => ({ ...w, tasks: edit(w.tasks) })),
+      updateBrand: (brand) => updateWorkspace((w) => ({ ...w, brand })),
       adminUsers,
       adjustUserLimit,
       projects,
@@ -210,7 +236,7 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       notify,
     }),
     [
-      view, activeService, openService, limits, planId, pendingTask, runAi, receipts, reviewReceipt,
+      workspaces, brandIndex, tasks, updateWorkspace, view, activeService, openService, limits, planId, pendingTask, runAi, receipts, reviewReceipt,
       cleanupOldReceipts, oldReceiptImages, brand, adminUsers, adjustUserLimit, projects, draft,
       updateDraft, openDraft, dark, toast, notify,
     ],
