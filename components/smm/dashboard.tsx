@@ -91,7 +91,7 @@ export function Dashboard() {
                 <ArrowUpRight className="text-muted-foreground group-hover:text-primary" size={17} />
               </span>
               <span className="text-sm font-semibold">{service.title}</span>
-              <span className="mt-auto rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">{statusLabel(service.id, telegramConnected)}</span>
+              <span className="mt-auto rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">{service.id === 'insta' ? 'CRM' : statusLabel(service.id, telegramConnected)}</span>
             </button>
           ))}
         </div>

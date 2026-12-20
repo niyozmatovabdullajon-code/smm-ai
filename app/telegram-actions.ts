@@ -16,9 +16,9 @@ export async function wallet(brand: number) {
   if (!process.env.DATABASE_URL) return null
   const owner = await ownerId()
   const [row] =
-    await db()`select balance, exists(select 1 from smm_channel where owner=${owner} and brand=${slot.parse(brand)}) as connected
+    await db()`select balance,case when expires>now() then plan else 'start' end plan, exists(select 1 from smm_channel where owner=${owner} and brand=${slot.parse(brand)}) as connected
     from smm_wallet where owner=${owner}`
-  return { balance: Number(row.balance), connected: Boolean(row.connected) }
+  return {plan:row.plan as import('@/lib/smm-data').PlanId, balance: Number(row.balance), connected: Boolean(row.connected) }
 }
 
 type Channel = { id: string; title: string; chat: string; seller: boolean; prices: Record<string, number> | null }

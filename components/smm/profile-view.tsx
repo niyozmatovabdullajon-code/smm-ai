@@ -16,7 +16,7 @@ export function ProfileView() {
       <div className="flex items-center gap-4 rounded-2xl border bg-card p-5">
         <span className="flex size-14 items-center justify-center rounded-full bg-primary font-heading text-lg font-bold text-primary-foreground">S</span>
         <div className="flex flex-col">
-          <h1 className="text-lg font-bold">Namunaviy profil</h1>
+          <h1 className="text-lg font-bold">Mening profilim</h1>
           <p className="text-sm text-muted-foreground">
             {plan?.name} tarif · {limits} limit
           </p>
@@ -24,7 +24,6 @@ export function ProfileView() {
       </div>
 
       <section className="flex flex-col gap-3">
-        <p className="text-xs text-muted-foreground">Cheklar · {statusLabel('admin')}. Quyidagi to‘lovlar namuna uchun.</p>
         <ReceiptCleanupCard />
       </section>
 

@@ -1,12 +1,14 @@
 'use client'
 
 import { Check, ShieldCheck } from 'lucide-react'
-import { statusLabel } from '@/lib/service-status'
+import { useState } from 'react'
+import { ReceiptCleanupCard } from './profile/receipt-cleanup-card'
 import { cn } from '@/lib/utils'
 import { PLANS, formatSum } from '@/lib/smm-data'
 import { useSmm } from '@/lib/smm-store'
 
 export function PricingView({ onAdmin }: { onAdmin: () => void }) {
+  const [planChoice, choose] = useState<string>()
   const { planId } = useSmm()
 
   return (
@@ -14,7 +16,9 @@ export function PricingView({ onAdmin }: { onAdmin: () => void }) {
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold">Tariflar</h1>
-          <p className="text-sm text-muted-foreground">Click va Payme · {statusLabel('payment')}. Hozircha tariflarni solishtirishingiz mumkin.</p>
+          <p className="text-sm text-muted-foreground">
+            Chekni administrator tekshiradi. Har bir tarif bir oylik limit qo‘shadi.
+          </p>
         </div>
         <button
           type="button"
@@ -48,7 +52,9 @@ export function PricingView({ onAdmin }: { onAdmin: () => void }) {
                   {formatSum(plan.price)}
                   {plan.price > 0 && <span className="text-sm font-medium text-muted-foreground"> / oy</span>}
                 </p>
-                <span className="w-fit rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">{plan.limitLabel}</span>
+                <span className="w-fit rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">
+                  {plan.limitLabel}
+                </span>
               </div>
               <ul className="flex flex-1 flex-col gap-2">
                 {plan.features.map((feature) => (
@@ -58,13 +64,26 @@ export function PricingView({ onAdmin }: { onAdmin: () => void }) {
                   </li>
                 ))}
               </ul>
-              <span className="rounded-xl bg-muted px-3 py-2.5 text-center text-sm font-semibold text-muted-foreground">
-                {current ? 'Joriy tarif' : 'Tez kunda'}
-              </span>
+              <button
+                disabled={!plan.price}
+                className="rounded-xl bg-muted p-3 font-semibold hover:bg-accent"
+                onClick={() => choose(plan.id)}
+              >
+                {!plan.price
+                  ? current
+                    ? 'Joriy tarif'
+                    : 'Bepul'
+                  : current
+                    ? 'Uzaytirish'
+                    : planChoice === plan.id
+                      ? 'Tanlandi'
+                      : 'Tanlash'}
+              </button>
             </li>
           )
         })}
       </ul>
+      <ReceiptCleanupCard plan={planChoice} />
     </div>
   )
 }

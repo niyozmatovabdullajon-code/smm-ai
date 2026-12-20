@@ -5,19 +5,7 @@ import { wallet } from '@/app/telegram-actions'
 import type { Result } from '@/app/ai-actions'
 import { createAiRunner, type AiTask } from './limited-ai'
 import { editDraft, emptyDraft, type DraftEdit, type PostDraft } from './post-drafts'
-import { PLANS, type PlanId } from './smm-data'
-
-export type Receipt = {
-  id: string
-  user: string
-  planId: PlanId
-  method: 'Click' | 'Payme'
-  amount: number
-  createdAt: number
-  status: 'pending' | 'approved' | 'rejected'
-  imageUrl?: string
-  imageDeleted?: boolean
-}
+import { type PlanId } from './smm-data'
 
 export type Brand = {
   audience: string
@@ -30,7 +18,6 @@ export type Brand = {
   priceList: string
 }
 
-export type AdminUser = { user: string; plan: string; limits: number }
 
 export type View = 'home' | 'projects' | 'pricing' | 'profile' | 'video' | 'ovoz' | 'tg' | 'insta' | 'service'
 
@@ -55,14 +42,8 @@ type Store = {
   planId: PlanId
   pendingTask: AiTask | null
   runAi: <T>(task: AiTask, request: () => Promise<Result<T>>, apply: (data: T) => void, signal?: AbortSignal) => Promise<void>
-  receipts: Receipt[]
-  reviewReceipt: (id: string, status: 'approved' | 'rejected') => void
-  cleanupOldReceipts: (scope: 'mine' | 'all') => number
-  oldReceiptImages: (scope: 'mine' | 'all') => number
   brand: Brand
   updateBrand: (brand: Brand) => void
-  adminUsers: AdminUser[]
-  adjustUserLimit: (user: string, delta: number) => void
   projects: PostDraft[]
   draft: PostDraft
   updateDraft: (edit: DraftEdit) => void
@@ -75,20 +56,6 @@ type Store = {
 
 const StoreContext = createContext<Store | null>(null)
 
-const DAY = 24 * 60 * 60 * 1000
-
-const seedReceipts = (): Receipt[] => {
-  const now = Date.now()
-  return [
-    { id: 'r1', user: '@dilnoza_smm', planId: 'pro', method: 'Payme', amount: 149000, createdAt: now - 2 * 3600 * 1000, status: 'pending' },
-    { id: 'r2', user: '@aziz_ustoz', planId: 'bloger', method: 'Click', amount: 79000, createdAt: now - DAY, status: 'pending' },
-    { id: 'r3', user: '@nodir_shop', planId: 'vip', method: 'Click', amount: 299000, createdAt: now - 9 * DAY, status: 'approved', imageUrl: '/placeholder.svg' },
-    { id: 'r4', user: '@kamola.uz', planId: 'bloger', method: 'Payme', amount: 79000, createdAt: now - 12 * DAY, status: 'rejected', imageUrl: '/placeholder.svg' },
-    { id: 'r5', user: '@siz', planId: 'bloger', method: 'Click', amount: 79000, createdAt: now - 10 * DAY, status: 'approved', imageUrl: '/placeholder.svg' },
-    { id: 'r6', user: '@siz', planId: 'bloger', method: 'Payme', amount: 79000, createdAt: now - 18 * DAY, status: 'approved', imageUrl: '/placeholder.svg' },
-  ]
-}
-
 const isEvening = () => {
   const hour = new Date().getHours()
   return hour >= 19 || hour < 6
@@ -98,9 +65,8 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<View>('home')
   const [activeService, setActiveService] = useState<string | null>(null)
   const [limits, setLimits] = useState(3)
-  const planId: PlanId = 'start'
+  const [planId,setPlanId]=useState<PlanId>("start")
   const [pendingTask, setPendingTask] = useState<AiTask | null>(null)
-  const [receipts, setReceipts] = useState<Receipt[]>(seedReceipts)
   const [dark, setDark] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const [brandIndex, switchBrand] = useState(0)
@@ -113,7 +79,7 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
     let live = true
     const refresh = async () => {
       const state = await wallet(brandIndex).catch(() => null)
-      if (live && state) syncTelegram(state.balance, state.connected)
+      if (live && state) { syncTelegram(state.balance, state.connected); setPlanId(state.plan) }
     }
     if (view === 'tg') return
     void refresh()
@@ -140,12 +106,6 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
   }, [brandIndex])
   const draft = useMemo(() => drafts.find((item) => item.id === draftId) ?? emptyDraft(draftId), [drafts, draftId])
   const projects = useMemo(() => drafts.filter((item) => item.transcript.trim() || item.content), [drafts])
-  const [otherUsers, setOtherUsers] = useState<AdminUser[]>([
-    { user: '@dilnoza_smm', plan: 'Start', limits: 2 },
-    { user: '@aziz_ustoz', plan: 'Bloger / Ustoz', limits: 37 },
-    { user: '@nodir_shop', plan: 'VIP Ekotizim', limits: 418 },
-    { user: '@kamola.uz', plan: 'Start', limits: 0 },
-  ])
 
   useEffect(() => {
     setDark(isEvening())
@@ -178,40 +138,6 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
     [limits, run],
   )
 
-  const reviewReceipt: Store['reviewReceipt'] = useCallback((id, status) => {
-    setReceipts((list) => list.map((receipt) =>
-      receipt.id === id && receipt.status === 'pending' ? { ...receipt, status } : receipt
-    ))
-  }, [])
-
-  const isOldImage = useCallback(
-    (r: Receipt, scope: 'mine' | 'all') =>
-      r.imageUrl && !r.imageDeleted && r.status !== 'pending' && r.createdAt < Date.now() - 7 * DAY && (scope === 'all' || r.user === '@siz'),
-    [],
-  )
-
-  const oldReceiptImages = useCallback((scope: 'mine' | 'all') => receipts.filter((r) => isOldImage(r, scope)).length, [receipts, isOldImage])
-
-  const cleanupOldReceipts = useCallback(
-    (scope: 'mine' | 'all') => {
-      const removed = receipts.filter((r) => isOldImage(r, scope)).length
-      setReceipts((list) => list.map((r) => (isOldImage(r, scope) ? { ...r, imageUrl: undefined, imageDeleted: true } : r)))
-      return removed
-    },
-    [receipts, isOldImage],
-  )
-
-  const adjustUserLimit = useCallback((user: string, delta: number) => {
-    if (user === '@siz') setLimits((value) => Math.max(0, value + delta))
-    else setOtherUsers((list) => list.map((u) => (u.user === user ? { ...u, limits: Math.max(0, u.limits + delta) } : u)))
-  }, [])
-
-  const adminUsers = useMemo<AdminUser[]>(
-    () => [{ user: '@siz', plan: PLANS.find((p) => p.id === planId)?.name ?? 'Start', limits }, ...otherUsers],
-    [planId, limits, otherUsers],
-  )
-
-  // Keep the original ID in the callback so late AI results cannot overwrite a different post.
   const updateDraft = useCallback((edit: DraftEdit) => {
     updateWorkspace((w) => ({ ...w, drafts: editDraft(w.drafts, draftId, edit) }))
   }, [draftId, updateWorkspace])
@@ -232,10 +158,6 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       planId,
       pendingTask,
       runAi,
-      receipts,
-      reviewReceipt,
-      cleanupOldReceipts,
-      oldReceiptImages,
       brand,
       telegramConnected: connected === brandIndex,
       syncTelegram,
@@ -245,8 +167,6 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       tasks,
       updateTasks: (edit) => updateWorkspace((w) => ({ ...w, tasks: edit(w.tasks) })),
       updateBrand: (brand) => updateWorkspace((w) => ({ ...w, brand })),
-      adminUsers,
-      adjustUserLimit,
       projects,
       draft,
       updateDraft,
@@ -257,8 +177,8 @@ export function SmmStoreProvider({ children }: { children: React.ReactNode }) {
       notify,
     }),
     [
-      connected, syncTelegram, workspaces, brandIndex, tasks, updateWorkspace, view, activeService, openService, limits, planId, pendingTask, runAi, receipts, reviewReceipt,
-      cleanupOldReceipts, oldReceiptImages, brand, adminUsers, adjustUserLimit, projects, draft,
+      connected, syncTelegram, workspaces, brandIndex, tasks, updateWorkspace, view, activeService, openService, limits, planId, pendingTask, runAi,
+      brand, projects, draft,
       updateDraft, openDraft, dark, toast, notify,
     ],
   )
