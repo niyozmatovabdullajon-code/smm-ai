@@ -17,7 +17,7 @@ export function ReceiptCleanupCard({ plan }: { plan?: string }) {
   if (!data) return <p>{error ? 'Obuna bazasiga ulanib bo‘lmadi' : 'Yuklanmoqda…'}</p>
   const current = PLANS.find((p) => p.id === plan && p.price)
   return (
-    <section className="space-y-3 rounded-2xl border bg-card p-4 text-sm">
+    <section className="cab-card space-y-4 text-lg">
       <h2 className="font-bold">Obuna va to‘lovlar</h2>
       {data.expires && <p>Obuna muddati · {new Date(data.expires).toLocaleDateString('uz-UZ')}</p>}
       {current &&
@@ -46,14 +46,14 @@ export function ReceiptCleanupCard({ plan }: { plan?: string }) {
             <p className="whitespace-pre-line">{data.instructions}</p>
             <p>
               Tasdiqdan keyin yangi tarif darhol amal qiladi, muddat bir oyga uzayadi. Qolgan limitlar saqlanadi.
-              Obuna shu brauzerga bog‘langan. Cookie fayllarini o‘chirmang.
+              Boshqa qurilmada kirish uchun profil bo‘limida hisobingizni telefon raqamiga bog‘lang.
             </p>
             <input type="hidden" name="plan" value={plan} />
             <label>
               Chek · JPG yoki PNG, 1,5 MB gacha. Maxfiy ma’lumotlarni berkiting.
-              <input className="block w-full" type="file" name="proof" required accept="image/jpeg,image/png" />
+              <input className="block min-h-[64px] w-full file:mr-3 file:min-h-[64px] file:rounded-2xl file:bg-accent file:px-4 file:text-lg file:text-accent-foreground" type="file" name="proof" required accept="image/jpeg,image/png" />
             </label>
-            <button className="rounded-xl bg-primary p-3 text-primary-foreground" disabled={busy}>
+            <button className="cab-btn cab-main" disabled={busy}>
               Chekni yuborish
             </button>
           </form>

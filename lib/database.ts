@@ -14,9 +14,19 @@ export function db() {
   }))
 }
 
-// No account system yet. Never accept the owner from a form.
+// A restored device gets an independent, revocable session. Keep the original browser cookie intact.
+export const deviceCookie = 'smm-device'
+export const sessionHash = (token: string) => createHash('sha256').update(token).digest('hex')
+
 export async function ownerId() {
   const jar = await cookies()
+  const device = jar.get(deviceCookie)?.value
+  if (device) {
+    const [session] =
+      await db()`select owner from smm_device where session_hash=${sessionHash(device)} and expires_at>now()`
+    if (session) return session.owner as string
+    jar.delete(deviceCookie)
+  }
   let id = jar.get('smm-owner')?.value
   if (!id || !/^[a-f0-9]{64}$/.test(id)) {
     id = randomBytes(32).toString('hex')

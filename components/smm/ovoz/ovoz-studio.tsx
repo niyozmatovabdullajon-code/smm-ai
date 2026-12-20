@@ -1,4 +1,5 @@
 'use client'
+import { brandForCopy } from '@/lib/brand'
 
 import { Speech } from './speech'
 import { QuickEditor } from './quick-editor'
@@ -19,7 +20,7 @@ export function OvozStudio() {
 
   const generate = () => {
     if (transcript.trim().length < 10) return notify('Avval ovoz yozing yoki matn kiriting')
-    return runAi('post', () => generateContent({ transcript, voice, brand }), (data) => {
+    return runAi('post', () => generateContent({ transcript, voice, brand: brandForCopy(brand) }), (data) => {
       updateDraft({ content: data, tab: 'telegram' })
     })
   }

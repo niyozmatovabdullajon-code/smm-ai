@@ -102,7 +102,7 @@ export async function loadMedia(url: string, signal?: AbortSignal, audio = false
     throw Error('Media davomiyligi yoki formati mos emas')
   return v
 }
-function paint(canvas: HTMLCanvasElement, v: HTMLVideoElement, c: Clip, p: Project) {
+function paint(canvas: HTMLCanvasElement, v: HTMLVideoElement, c: Clip, p: Project, stamp?: Stamp) {
   const ctx = canvas.getContext('2d')!,
     w = canvas.width,
     h = canvas.height
@@ -147,12 +147,20 @@ function paint(canvas: HTMLCanvasElement, v: HTMLVideoElement, c: Clip, p: Proje
     else lines.push(word)
   }
   lines.forEach((line, i) => label(line, h * 0.86 - (lines.length - 1 - i) * size * 1.45, p.color))
+  drawStamp(ctx, stamp)
 }
-export async function still(canvas: HTMLCanvasElement, p: Project, time: number, signal: AbortSignal) {
+export async function still(
+  canvas: HTMLCanvasElement,
+  p: Project,
+  time: number,
+  signal: AbortSignal,
+  brand: VideoBrand,
+) {
+  const stamp = await prepareStamp(brand)
   const { c, source } = position(p.clips, time)
   const v = await loadMedia(c.url, signal)
   await seek(v, Math.min(c.duration - 0.001, source), signal)
-  if (!signal.aborted) paint(canvas, v, c, p)
+  if (!signal.aborted) paint(canvas, v, c, p, stamp)
 }
 export async function render(
   canvas: HTMLCanvasElement,
@@ -161,6 +169,7 @@ export async function render(
   mode: 'play' | 'export' | 'audio',
   signal: AbortSignal,
   tick: (n: number) => void,
+  brand: VideoBrand,
 ) {
   const context = new AudioContext()
   const recording = mode !== 'play',
@@ -178,6 +187,7 @@ export async function render(
   let rec: MediaRecorder | undefined, result: Promise<Blob> | undefined
   try {
     await context.resume()
+    const stamp = audio ? undefined : await prepareStamp(brand)
     const music = p.music && !audio ? await loadMedia(p.music, signal, true) : null
     if (music) {
       connect(music, p.mix)
@@ -194,7 +204,7 @@ export async function render(
       v.playbackRate = audio ? 1 : c.speed
       await seek(v, c.start + Math.max(0, time - base) * c.speed, signal)
       if (signal.aborted) throw Error()
-      if (!audio) paint(canvas, v, c, p)
+      if (!audio) paint(canvas, v, c, p, stamp)
       if (recording && !rec) {
         const mimeType = (
           audio
@@ -222,7 +232,7 @@ export async function render(
           last = v.currentTime
           changed = performance.now()
         }
-        if (!audio) paint(canvas, v, c, p)
+        if (!audio) paint(canvas, v, c, p, stamp)
         tick(base + (v.currentTime - c.start) / c.speed)
         await new Promise((resolve) => setTimeout(resolve, 16))
       }
@@ -249,4 +259,56 @@ export async function render(
     dest.stream.getTracks().forEach((t) => t.stop())
     void context.close()
   }
+}
+
+// Prepare once per playback. Both the profile preview and every exported frame use this renderer.
+type VideoBrand = import('./brand').Brand
+export type Stamp = { mark: NonNullable<VideoBrand['mark']>; name: string; image?: HTMLImageElement }
+export async function prepareStamp(brand: VideoBrand): Promise<Stamp | undefined> {
+  const mark = brand.mark
+  if (!mark || !mark.opacity) return
+  const name = mark.text ? brand.name.trim() : ''
+  if (mark.logo && brand.logoUrl) {
+    const image = new Image()
+    image.src = brand.logoUrl
+    await image.decode()
+    return { image, name, mark }
+  }
+  if (name) return { name, mark }
+}
+export function stampOrigin(w: number, h: number, width: number, height: number, index: number) {
+  const edge = Math.min(w, h) * 0.04
+  return {
+    x: edge + ((index % 3) / 2) * (w - 2 * edge - width),
+    y: edge + (Math.floor(index / 3) / 2) * (h - 2 * edge - height),
+  }
+}
+export function drawStamp(ctx: CanvasRenderingContext2D, stamp?: Stamp) {
+  if (!stamp) return
+  const { mark, image, name } = stamp
+  const { width: w, height: h } = ctx.canvas
+  const unit = Math.min(w, h) * { small: 0.065, medium: 0.095, large: 0.14 }[mark.size]
+  ctx.save()
+  ctx.globalAlpha = mark.opacity / 100
+  ctx.font = 'bold ' + unit * 0.49 + 'px sans-serif'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  const iw = image ? unit * Math.min(2.2, image.naturalWidth / image.naturalHeight) : 0
+  const ih = image ? (iw * image.naturalHeight) / image.naturalWidth : 0
+  const textWidth = name ? Math.min(ctx.measureText(name).width, w * 0.8 - iw - unit * 0.5) : 0
+  const gap = image && name ? unit * 0.22 : 0
+  const pad = name ? unit * 0.21 : 0
+  const width = iw + gap + textWidth + pad * 2,
+    height = Math.max(ih, name ? unit * 0.68 : 0) + pad * 2
+  const { x, y } = stampOrigin(w, h, width, height, mark.position)
+  if (name) {
+    ctx.fillStyle = 'rgba(9,12,29,0.78)'
+    ctx.beginPath()
+    ctx.roundRect(x, y, width, height, unit * 0.3)
+    ctx.fill()
+    ctx.fillStyle = 'white'
+    ctx.fillText(name, x + pad + iw + gap, y + height / 2, textWidth)
+  }
+  if (image) ctx.drawImage(image, x + pad, y + (height - ih) / 2, iw, ih)
+  ctx.restore()
 }
