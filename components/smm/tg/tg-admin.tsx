@@ -1,6 +1,7 @@
 'use client'
 
-import {SellerPanel} from '../seller-panel'
+import { GrowthPanel } from './growth-panel'
+import { SellerPanel } from '../seller-panel'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { telegramPanel, type Dashboard } from '@/app/telegram-actions'
 import { useSmm } from '@/lib/smm-store'
@@ -72,8 +73,16 @@ export function TgAdmin() {
           {error}
         </p>
       )}
+
+      <ChannelList
+        busy={busy}
+        submit={submit}
+        channels={data?.channels ?? []}
+        selected={channel?.id}
+        select={select}
+      />
+      {channel && <GrowthPanel key={'growth-'+channel.id} channel={channel.id} refresh={() => void load()} />}
       <SellerPanel platform="telegram" channel={channel?.id} />
-      <ChannelList busy={busy} submit={submit} channels={data?.channels ?? []} selected={channel?.id} select={select} />
       <button className="text-sm font-semibold text-primary" disabled={busy} onClick={() => load()}>
         {busy ? 'Kuting…' : 'Holatni yangilash'}
       </button>

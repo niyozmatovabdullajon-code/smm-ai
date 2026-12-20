@@ -17,5 +17,5 @@ while (true) {
   } catch {
     console.error('Telegram worker could not reach the application')
   }
-  await delay(60000 - (Date.now() % 60000))
+  await delay(10000 - (Date.now() % 10000))
 }

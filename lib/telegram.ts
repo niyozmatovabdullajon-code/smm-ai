@@ -35,7 +35,7 @@ export async function telegram(token: string, method: string, payload: Record<st
     body,
   })
   const data = await res.json()
-  if (!res.ok || data.ok !== true || !data.result) {
+  if (!res.ok || data.ok !== true || data.result == null || data.result === false) {
     throw new UserError('Telegram tasdiqlamadi. Bot huquqlari, kanal va kiritilgan ma’lumotlarni tekshiring.')
   }
   return data.result
@@ -67,7 +67,8 @@ export const pollSchema = z
 
 export type Post =
   | z.infer<typeof pollSchema>
-  | { kind: 'text'; text: string }
+  | { kind: 'text'; text: string; adUrl?: string }
+  | { kind: 'batch'; text: string; options: string[]; correct: number; explanation: string; number: number }
   | { kind: 'photo'; text: string; image: string; mime: string }
 
 export function parsePost(form: FormData): Post {
@@ -86,7 +87,12 @@ export function parsePost(form: FormData): Post {
     return { kind, text, image: '', mime: file.type }
   }
   if (kind === 'text') return { kind, text: z.string().min(1).max(4096).parse(text) }
-  return pollSchema.parse({ kind, text, options: form.getAll('option'), correct: Number(form.get('correct') ?? -1) })
+  return pollSchema.parse({
+    kind,
+    text,
+    options: form.getAll('option'),
+    correct: Number(form.get('correct') ?? -1),
+  })
 }
 
 export function scheduleTime(value: string, now = Date.now()) {
@@ -98,10 +104,59 @@ export function scheduleTime(value: string, now = Date.now()) {
   return at
 }
 
+export function quizParts(post: Extract<Post, { kind: 'batch' }>) {
+  const letters = ['A', 'B', 'C', 'D']
+  const numbered = post.options.map((v, i) => letters[i] + ') ' + v)
+  const long = numbered.some((v) => v.length > 100)
+  const details = long ? [post.text, ...numbered].join('\n') : post.text.length > 300 ? post.text : ''
+  const chunks: string[] = []
+  let chunk = ''
+  for (const ch of details) {
+    if (chunk.length + ch.length > 4096) {
+      chunks.push(chunk)
+      chunk = ''
+    }
+    chunk += ch
+  }
+  if (chunk.trim()) chunks.push(chunk)
+  return {
+    chunks,
+    question: details ? post.number + '-savol. To‘g‘ri javobni tanlang.' : post.text,
+    options: long ? letters : numbered,
+  }
+}
+
 export async function publish(token: string, chat_id: string, post: Post) {
   let result
   if (post.kind === 'text') {
-    result = await telegram(token, 'sendMessage', { chat_id, text: post.text })
+    result = await telegram(token, 'sendMessage', {
+      chat_id,
+      text: post.text,
+      ...(post.adUrl && {
+        reply_markup: { inline_keyboard: [[{ text: 'Batafsil ma’lumot / Narxini bilish', url: post.adUrl }]] },
+      }),
+    })
+  } else if (post.kind === 'batch') {
+    const parts = quizParts(post)
+    let sent = false
+    try {
+      for (const text of parts.chunks) {
+        const info = await telegram(token, 'sendMessage', { chat_id, text })
+        if (!info.message_id) throw Error('Unconfirmed')
+        sent = true
+      }
+      result = await telegram(token, 'sendPoll', {
+        chat_id,
+        question: parts.question,
+        options: parts.options.map((text) => ({ text })),
+        type: 'quiz',
+        correct_option_ids: [post.correct],
+        explanation: post.explanation.replace(/\s+/g, ' '),
+      })
+    } catch (e) {
+      if (sent) throw Error('Partial quiz')
+      throw e
+    }
   } else if (post.kind === 'photo') {
     const body = new FormData()
     body.set('chat_id', chat_id)

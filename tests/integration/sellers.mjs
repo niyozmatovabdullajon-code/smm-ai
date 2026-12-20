@@ -5,7 +5,16 @@ import fs from 'node:fs'
 import { createHash, createHmac } from 'node:crypto'
 import assert from 'node:assert/strict'
 const db = await PGlite.create()
-for (const file of ['telegram', 'studio', 'sellers', 'sellers', 'cabinet', 'cabinet'])
+for (const file of [
+  'telegram',
+  'studio',
+  'sellers',
+  'sellers',
+  'cabinet',
+  'cabinet',
+  'telegram-growth',
+  'telegram-growth',
+])
   await db.exec(fs.readFileSync('db/' + file + '.sql', 'utf8'))
 const server = new PGLiteSocketServer({ db, port: 55436, host: '127.0.0.1', maxConnections: 6 })
 await server.start()
@@ -26,7 +35,7 @@ globalThis.jar = new Map([['smm-owner', { value: user }]])
 await build({
   stdin: {
     contents:
-      "export * from './app/cabinet-actions';export * from './app/seller-actions';export {POST as tg} from './app/api/telegram/webhook/route';export {POST as ig} from './app/api/instagram/webhook/route';export {defaults} from './lib/seller';export {db} from './lib/database'",
+      "export * from './app/growth-actions';export {GET as cron} from './app/api/cron/telegram/route';export {seal} from './lib/telegram';export * from './app/cabinet-actions';export * from './app/seller-actions';export {POST as tg} from './app/api/telegram/webhook/route';export {POST as ig} from './app/api/instagram/webhook/route';export {defaults} from './lib/seller';export {db} from './lib/database'",
     resolveDir: process.cwd(),
   },
   platform: 'node',
@@ -47,6 +56,12 @@ await build({
   ],
 })
 const {
+  growthAction,
+  growthStatus,
+  alertLink,
+  generateGrowth,
+  cron,
+  seal,
   accountAction,
   cabinet,
   saveBrand,
@@ -118,6 +133,141 @@ try {
   insta.entry[0].messaging[0].message.mid = 'b'
   await deliver()
   assert.equal(sent.length, 2)
+  const dbSql = getDb()
+  const channel = crypto.randomUUID()
+  const token = seal('12345:demo', [owner, 0, '-100777'].join(':'))
+  await dbSql`insert into smm_channel(id,owner,brand,chat,title,secret,seller) values(${channel},${owner},0,'-100777','Demo',${token},false)`
+  await dbSql`update smm_wallet set balance=50 where owner=${owner}`
+  process.env.CRON_SECRET = 'only-for-local-tests'
+  process.env.GEMINI_API_KEY = 'local'
+  const quiz = { text: 'Savol?', options: ['1', '2', '3', '4'], correct: 1, explanation: 'Izoh' }
+  const items = Array.from({ length: 30 }, (_, i) => ({ ...quiz, text: 'Savol ' + i }))
+  const record = global.fetch
+  let polls = 0
+  global.fetch = async (url, init) => {
+    if (url.endsWith('/sendPoll')) return Response.json({ ok: true, result: { message_id: 100 + ++polls } })
+    if (url.endsWith('/getChatMemberCount')) return Response.json({ ok: true, result: 125 })
+    if (url.includes(':generateContent')) {
+      const part = JSON.parse(init.body).contents[0].parts
+      assert.equal(part[1].inlineData.mimeType, 'application/pdf')
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ items }) }] } }] })
+    }
+    return record(url, init)
+  }
+  const form = new FormData()
+  form.set('task', 'quiz')
+  form.set('pdf', new File(['%PDF-1.4 mock'], 'quiz.pdf', { type: 'application/pdf' }))
+  assert.deepEqual((await generateGrowth(channel, form)).items, items)
+  const run = (cmd) => growthAction(channel, cmd)
+  const request = crypto.randomUUID()
+  assert.match(await run({ type: 'start', items, request, minutes: 3 }), /Navbat yaratildi/)
+  const tick = () =>
+    cron(new Request('https://example.org', { headers: { authorization: 'Bearer only-for-local-tests' } }))
+  const advance = () =>
+    dbSql`update smm_job set due=now()-interval '1 second' where series=${request} and state='queued'`
+  await tick()
+  assert.equal(polls, 1)
+  await run({ type: 'pause', series: request })
+  await advance()
+  await tick()
+  assert.equal(polls, 1)
+  await run({ type: 'resume', series: request })
+  for (let i = 1; i < 30; i++) {
+    await advance()
+    await tick()
+  }
+  const status = await growthStatus(channel)
+  assert.equal(status.series.sent, 30)
+  assert.ok(status.series.finished)
+  assert.equal(status.audience[0].members, 125)
+  assert.equal(polls, 30)
+  const [w] = await dbSql`select balance,held from smm_wallet where owner=${owner}`
+  assert.equal(w.balance, 19)
+  assert.equal(w.held, 0)
+  assert.match(
+    await run({
+      type: 'facts',
+      facts: { product: 'Demo mahsulot', prices: 'Narx 23', faq: '', benefits: '', payment: 'Operatorga yozing' },
+      ai: false,
+      comments: true,
+    }),
+    /saqlandi/,
+  )
+  const job = crypto.randomUUID()
+  const at = '2035-01-01T10:00'
+  assert.match(
+    await run({ type: 'post', request: job, post: 'Reklama', ad: true, category: 'Sotuv', at }),
+    /rejalashtirildi/,
+  )
+  await dbSql`update smm_job set due=now() where id=${job}`
+  await tick()
+  assert.ok(sent.at(-1).reply_markup.inline_keyboard[0][0].url.endsWith('ad_' + job))
+  const webhook = async (text, id = 222) => {
+    telegram.update_id++
+    telegram.message.text = text
+    telegram.message.chat.id = telegram.message.from.id = id
+    await tg(post(telegram, { 'x-telegram-bot-api-secret-token': secret }))
+  }
+  const link = await alertLink(channel)
+  await webhook('/start ' + link.split('start=')[1], 444)
+  await webhook('/start ad_' + job)
+  assert.match(sent.at(-1).text, /Demo mahsulot/)
+  await webhook('To‘lashga tayyorman')
+  assert.equal(sent.at(-1).text, 'Operatorga yozing')
+  const [lead] = (await growthStatus(channel)).leads
+  assert.ok(lead.ready && lead.notified)
+  console.log('PASS PDF request, 30 quizzes, pause/resume, wallet, snapshots, timed ad and CRM owner notification')
+
+  const comment = {
+    update_id: 995,
+    message: {
+      message_id: 71,
+      text: 'Qancha?',
+      chat: { type: 'supergroup', id: -200 },
+      from: { id: 888, is_bot: false },
+      reply_to_message: {
+        is_automatic_forward: true,
+        forward_origin: { type: 'channel', chat: { id: -100777 }, message_id: 5 },
+      },
+    },
+  }
+  const count = sent.length
+  for (let j = 0; j < 2; j++) await tg(post(comment, { 'x-telegram-bot-api-secret-token': secret }))
+  assert.equal(sent.length, count + 1)
+  assert.equal(sent.at(-1).chat_id, -200)
+  assert.match(sent.at(-1).text, /Start/)
+  comment.update_id++
+  comment.message.from.id = 222
+  await tg(post(comment, { 'x-telegram-bot-api-secret-token': secret }))
+  assert.equal(sent.at(-1).chat_id, '222')
+  assert.match(sent.at(-1).text, /Demo mahsulot/)
+  process.env.TG_STATS_URL = 'https://stats.example.org'
+  process.env.TG_STATS_KEY = 'test'
+  const prev = global.fetch
+  global.fetch = async (url, init) => {
+    if (url === process.env.TG_STATS_URL) return Response.json([{ id: job, views: 350, forwards: 12, joined: 4 }])
+    if (url.includes(':generateContent'))
+      return Response.json({
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ text: 'Sinov tavsiyasi' }) }] } }],
+      })
+    return prev(url, init)
+  }
+  await tick()
+  const measured = (await growthStatus(channel)).stats.find((r) => r.id === job)
+  assert.equal(measured.views, 350)
+  assert.equal(measured.joined, 4)
+  const analysis = new FormData()
+  analysis.set('task', 'analysis')
+  assert.equal((await generateGrowth(channel, analysis)).text, 'Sinov tavsiyasi')
+  const series = crypto.randomUUID()
+  await dbSql`update smm_wallet set balance=0 where owner=${owner}`
+  await run({ type: 'start', items: [quiz], request: series, minutes: 30 })
+  assert.equal((await growthStatus(channel)).series.state, 'empty')
+  await dbSql`update smm_wallet set balance=1 where owner=${owner}`
+  await run({ type: 'resume', series })
+  await tick()
+  assert.equal((await growthStatus(channel)).series.sent, 1)
+  console.log('PASS consent-aware discussion, reach import, analysis and empty wallet recovery')
   const brand = {
     name: 'Demo',
     phone: '',
